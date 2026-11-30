@@ -131,7 +131,7 @@ def ghi_get_irradiance(location: Location,
         # position; sun below the horizon produces NaN, fall back to flat
         tracker = pvtracking.singleaxis(
             apparent_zenith = solar_position['apparent_zenith'],
-            apparent_azimuth = solar_position['azimuth'],
+            solar_azimuth = solar_position['azimuth'],
             axis_tilt = axis_tilt,
             axis_azimuth = axis_azimuth,
             max_angle = max_angle,
