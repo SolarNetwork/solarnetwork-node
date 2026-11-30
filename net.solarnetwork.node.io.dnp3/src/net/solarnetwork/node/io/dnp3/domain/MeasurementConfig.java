@@ -56,7 +56,7 @@ import net.solarnetwork.settings.support.BasicTextFieldSettingSpecifier;
  * </p>
  *
  * @author matt
- * @version 3.1
+ * @version 3.2
  */
 public class MeasurementConfig extends NumberDatumSamplePropertyConfig<String> {
 
@@ -307,7 +307,7 @@ public class MeasurementConfig extends NumberDatumSamplePropertyConfig<String> {
 					: EventAnalogVariation.Group32Var6.toType()) + (byte) 1);
 		} else if ( type == MeasurementType.AnalogOutputStatus && getDecimalScale() != 0 ) {
 			return (byte) ((byte) (forStatic ? StaticAnalogOutputStatusVariation.Group40Var4.toType()
-					: EventAnalogOutputStatusVariation.Group42Var6) + (byte) 1);
+					: EventAnalogOutputStatusVariation.Group42Var6.toType()) + (byte) 1);
 		}
 		return (byte) 1;
 	}
