@@ -213,7 +213,8 @@ command must accept the options shown below, and is expected to output a JSON ob
 
 # Developer Setup
 
-To work with the [def/ghi-to-poa.py](./def/ghi-to-poa.py) script, setup a Python virtual environment
+To work with the [def/ghi-to-poa.py](./def/ghi-to-poa.py) and
+[def/pv-expected-power.py](./def/pv-expected-power.py) scripts, setup a Python virtual environment
 one time, for example:
 
 ```sh
@@ -259,6 +260,92 @@ python def/ghi-to-poa.py --latitude -36.8509 --longitude 174.7645 \
   --bifacial true --bifaciality 0.7 --albedo 0.2 --height 2 --pitch 5.7 \
   --date 2024-11-16T10:00 --irradiance 1000
 ```
+
+## Expected power script
+
+The [def/pv-expected-power.py](./def/pv-expected-power.py) script calculates the expected power of
+one PV array from an irradiance reading. It accepts the same options as
+[ghi-to-poa.py](./def/ghi-to-poa.py), and more for the array's DC rating, temperature, age, losses
+and inverter. Run it with `--help` to see them all.
+
+You can execute it with a GHI irradiance reading like:
+
+```sh
+python def/pv-expected-power.py --latitude -36.8509 --longitude 174.7645 \
+  --zone Pacific/Auckland --array-tilt 15 --array-azimuth 90 \
+  --pdc0 6000 --gamma-pdc -0.0035 --ac-rating 5000 --install-date 2021-03-01 \
+  --date 2026-11-19T09:00 --irradiance 600 --temp-air 17
+```
+
+Or with a POA irradiance reading from a sensor in the array plane, and a module temperature reading:
+
+```sh
+python def/pv-expected-power.py --latitude -36.8509 --longitude 174.7645 \
+  --zone Pacific/Auckland --array-tilt 15 --array-azimuth 90 --pdc0 6000 \
+  --date 2026-11-19T09:00 --poa 800 --temp-module 45
+```
+
+Or with a POA irradiance reading from a sensor on an east-facing roof, for a west-facing array:
+
+```sh
+python def/pv-expected-power.py --latitude -36.8509 --longitude 174.7645 \
+  --zone Pacific/Auckland --array-tilt 15 --array-azimuth 270 --pdc0 6000 \
+  --date 2026-11-19T09:00 --poa 800 --poa-sensor-azimuth 90
+```
+
+The script outputs a JSON object. The expected AC power is `p_ac`, in watts. For example, the first
+command above outputs:
+
+```json
+{
+	"date": "2026-11-19T09:00",
+	"zone": "Pacific/Auckland",
+	"irradiance_source": "ghi",
+	"ghi": 600.0,
+	"dni": 889.6671607054991,
+	"dhi": 102.74230868109538,
+	"zenith": 56.01847633648743,
+	"azimuth": 89.71062300559339,
+	"min_cos_zenith": 0.065,
+	"max_zenith": 87.0,
+	"poa_global": 798.7724065674765,
+	"poa_direct": 671.2496401256591,
+	"poa_diffuse": 127.52276644181742,
+	"poa_sky_diffuse": 124.96720341349754,
+	"poa_ground_diffuse": 2.5555630283198765,
+	"aoi": 41.0187153014971,
+	"surface_tilt": 15.0,
+	"surface_azimuth": 90.0,
+	"effective_irradiance": 793.5178842981701,
+	"temp_air": 17.0,
+	"wind_speed": 1.0,
+	"temp_cell": 40.471075985063614,
+	"pdc0": 6000.0,
+	"age": 5.71937029431896,
+	"degradation_factor": 0.9717384619416162,
+	"loss_percent": 11.418206895118011,
+	"p_dc": 3876.3650066536984,
+	"pac0": 5000.0,
+	"p_ac": 3729.4799096409847,
+	"clipping": false
+}
+```
+
+The [def/pv-expected-power-check.py](./def/pv-expected-power-check.py) script checks the expected
+power script. Run it in the virtual environment:
+
+```sh
+python def/pv-expected-power-check.py
+```
+
+It checks that:
+
+- the expected power matches that of pvlib's own `ModelChain` for fixed and tracking arrays through
+  a day
+- the POA irradiance values match those of [ghi-to-poa.py](./def/ghi-to-poa.py) for the same
+  options
+- the irradiance readings and the other options work as described in `--help`, and that errors are
+  reported on one line of standard error, as SolarNode expects
 
 [expr]: https://solarnetwork.github.io/solarnode-handbook/users/expressions/
 [metadata]: https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata
