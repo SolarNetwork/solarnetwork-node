@@ -1,6 +1,9 @@
-"""Developer checks of pv-expected-power.py, using unittest.
+"""Developer checks of the expected power calculation, using unittest.
 
     python def/pv-expected-power-check.py
+
+Checks expected_power() in sn_pvlib.py, and the pv-expected-power.py command
+over it. The pvlib server's own checks are in sn-pvlib-server-check.py.
 
 1. Cross-checks the expected power against pvlib's own ModelChain, run from the
    same GHI, DNI and DHI (pvlib transposition, physical IAM, SAPM cell
@@ -16,7 +19,6 @@ import warnings
 
 warnings.simplefilter('ignore')
 
-import importlib.util  # noqa: E402
 import json  # noqa: E402
 import math  # noqa: E402
 import os  # noqa: E402
@@ -30,13 +32,12 @@ from pvlib.modelchain import ModelChain  # noqa: E402
 from pvlib.pvsystem import Array, FixedMount, PVSystem, SingleAxisTrackerMount  # noqa: E402
 from pvlib.temperature import TEMPERATURE_MODEL_PARAMETERS  # noqa: E402
 
+import sn_pvlib  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, 'pv-expected-power.py')
 GHI_TO_POA = os.path.join(HERE, 'ghi-to-poa.py')
-
-_spec = importlib.util.spec_from_file_location('pv_expected_power', SCRIPT)
-pvep = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(pvep)
+LIBRARY = os.path.abspath(sn_pvlib.__file__)
 
 SITE = {'latitude': -36.8509, 'longitude': 174.7645, 'altitude': 10, 'zone': 'Pacific/Auckland'}
 LOCATION = Location(SITE['latitude'], SITE['longitude'], tz=SITE['zone'], altitude=SITE['altitude'])
@@ -101,13 +102,13 @@ class ModelChainTests(unittest.TestCase):
         weather = {'temp_air': 12.0, 'wind_speed': 2.0}
         if temp_module is not None:
             weather['module_temperature'] = temp_module
-        mine = pvep.expected_power(**SITE, date=when, ghi=ghi, pdc0=10000, ac_rating=8000,
+        mine = sn_pvlib.expected_power(**SITE, date=when, ghi=ghi, pdc0=10000, ac_rating=8000,
                                    gamma_pdc=-0.0035, temp_air=12, wind_speed=2,
                                    temp_module=temp_module, **kwargs)
         ref = model_chain_ac(when, mount,
                              {'ghi': mine['ghi'], 'dni': mine['dni'], 'dhi': mine['dhi'],
                               **weather},
-                             pvep.DEFAULT_LOSSES, 10000, -0.0035, pvep.DEFAULT_RACKING,
+                             sn_pvlib.DEFAULT_LOSSES, 10000, -0.0035, sn_pvlib.DEFAULT_RACKING,
                              8000 / 0.96, 0.96, model)
         self.assertAlmostEqual(mine['p_ac'], ref, delta=max(1e-6 * ref, 1e-6),
                                msg='%s at %s, GHI %s' % (kwargs, when, ghi))
@@ -151,7 +152,7 @@ class GhiToPoaTests(unittest.TestCase):
                     p = run(GHI_TO_POA, options(**SITE, date=when, ghi=ghi, **kwargs))
                     self.assertEqual(p.returncode, 0, p.stderr)
                     expected = json.loads(p.stdout)
-                    mine = pvep.expected_power(**SITE, date=when, ghi=ghi, pdc0=1000, **kwargs)
+                    mine = sn_pvlib.expected_power(**SITE, date=when, ghi=ghi, pdc0=1000, **kwargs)
                     keys = [k for k in expected
                             if k in mine and isinstance(expected[k], float)]
                     self.assertIn('poa_global', keys)
@@ -169,7 +170,7 @@ class BehaviourTests(unittest.TestCase):
         args = {**SITE, 'date': self.WHEN, 'pdc0': 6000, 'array_tilt': 15, 'array_azimuth': 90,
                 'temp_air': 17}
         args.update(kwargs)
-        return pvep.expected_power(**args)
+        return sn_pvlib.expected_power(**args)
 
     def test_poa_in_plane_is_effective(self):
         r = self.power(poa=800)
@@ -206,7 +207,7 @@ class BehaviourTests(unittest.TestCase):
         self.assertEqual(r['p_ac'], self.power(ghi=600)['p_ac'])
 
     def test_horizontal_poa_sensor_reads_ghi(self):
-        for poa, ghi in ((612.34, 612.34), (1990, pvep.GHI_SEARCH_MAX)):
+        for poa, ghi in ((612.34, 612.34), (1990, sn_pvlib.GHI_SEARCH_MAX)):
             with self.subTest(poa=poa):
                 r = self.power(poa=poa, poa_sensor_tilt=0)
                 self.assertAlmostEqual(r['ghi'], ghi, delta=0.01)
@@ -282,7 +283,7 @@ class BehaviourTests(unittest.TestCase):
 
     def test_module_temperature(self):
         r = self.power(ghi=600, temp_module=45)
-        deltaT = TEMPERATURE_MODEL_PARAMETERS['sapm'][pvep.DEFAULT_RACKING]['deltaT']
+        deltaT = TEMPERATURE_MODEL_PARAMETERS['sapm'][sn_pvlib.DEFAULT_RACKING]['deltaT']
         self.assertAlmostEqual(r['temp_cell'], 45 + r['poa_global'] / 1000 * deltaT, delta=1e-9)
 
     def test_date_with_offset(self):
@@ -293,9 +294,10 @@ class BehaviourTests(unittest.TestCase):
         # 02:30 happens twice when New Zealand daylight saving time ends
         self.assertEqual(self.power(ghi=0, date='2026-04-05T02:30:00')['p_ac'], 0)
 
-    def test_no_warnings_from_script(self):
-        # the command ignores warnings, so check here that pvlib does not warn
-        # about how the script calls it, such as a deprecated argument
+    def test_no_warnings_from_library(self):
+        # the command and the server ignore warnings, so check here that pvlib
+        # does not warn about how sn_pvlib.py calls it, such as a deprecated
+        # argument
         cases = [{'ghi': 600}, {'poa': 800}, {'poa': 800, 'poa_sensor_azimuth': 270},
                  {'ghi': 600, 'tracking': True, 'backtrack': True},
                  {'ghi': 600, 'bifacial': True}, {'poa': 800, 'tracking': True, 'bifacial': True},
@@ -306,7 +308,7 @@ class BehaviourTests(unittest.TestCase):
                     warnings.simplefilter('always')
                     self.power(**kwargs)
                 ours = ['%s:%s %s' % (os.path.basename(w.filename), w.lineno, w.message)
-                        for w in caught if os.path.abspath(w.filename) == SCRIPT]
+                        for w in caught if os.path.abspath(w.filename) == LIBRARY]
                 self.assertEqual(ours, [])
 
 
@@ -331,8 +333,9 @@ class CommandTests(unittest.TestCase):
             (['--irradiance', '500', '--tracking', 'maybe'], "invalid boolean value 'maybe'"),
             (['--irradiance', '500', '--racking', 'roof'], 'invalid choice'),
             (['--irradiance', '500', '--install-date', '2021-13-01'], 'invalid date'),
-            (['--irradiance', '500', '--date', 'nope'], 'DateParseError'),
-            (['--irradiance', '500', '--zone', 'No/Zone'], 'No/Zone'),
+            (['--irradiance', '500', '--date', 'nope'], "--date: invalid date 'nope'"),
+            (['--irradiance', '500', '--zone', 'No/Zone'], "--zone: invalid time zone 'No/Zone'"),
+            (['--irradiance', '500', '--transpose', 'foo'], "--transpose: invalid value 'foo'"),
             (['--irradiance', '500', '--bifacial', 'true', '--array-tilt', '60',
               '--gcr', '0.5', '--pitch', '5', '--height', '0.5'],
              '--height: value 0.5 not above lower module edge drop'),
@@ -353,6 +356,6 @@ class CommandTests(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    # the script ignores warnings, as does this check except where
-    # test_no_warnings_from_script looks for them
+    # sn_pvlib.py ignores warnings, as does this check except where
+    # test_no_warnings_from_library looks for them
     unittest.main(warnings='ignore')

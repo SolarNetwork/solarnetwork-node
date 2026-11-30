@@ -214,8 +214,8 @@ command must accept the options shown below, and is expected to output a JSON ob
 # Developer Setup
 
 To work with the [def/ghi-to-poa.py](./def/ghi-to-poa.py) and
-[def/pv-expected-power.py](./def/pv-expected-power.py) scripts, setup a Python virtual environment
-one time, for example:
+[def/pv-expected-power.py](./def/pv-expected-power.py) scripts, and the
+[pvlib server](#pvlib-server), setup a Python virtual environment one time, for example:
 
 ```sh
 # create virtual environment
@@ -266,7 +266,8 @@ python def/ghi-to-poa.py --latitude -36.8509 --longitude 174.7645 \
 The [def/pv-expected-power.py](./def/pv-expected-power.py) script calculates the expected power of
 one PV array from an irradiance reading. It accepts the same options as
 [ghi-to-poa.py](./def/ghi-to-poa.py), and more for the array's DC rating, temperature, age, losses
-and inverter. Run it with `--help` to see them all.
+and inverter. Run it with `--help` to see them all. Its calculation is in
+[def/sn_pvlib.py](./def/sn_pvlib.py), which the [pvlib server](#pvlib-server) also uses.
 
 You can execute it with a GHI irradiance reading like:
 
@@ -346,6 +347,78 @@ It checks that:
   options
 - the irradiance readings and the other options work as described in `--help`, and that errors are
   reported on one line of standard error, as SolarNode expects
+
+## pvlib server
+
+The [def/sn-pvlib-server.py](./def/sn-pvlib-server.py) script is a local HTTP server for the
+calculations of both scripts. Starting Python and importing pvlib takes most of a script's time, and
+the server does that only once. Start it in the virtual environment:
+
+```sh
+python def/sn-pvlib-server.py
+```
+
+It listens on `127.0.0.1` port `8099`, so only programs on the same computer can call it. To let
+other computers call it too, give `--host` another IP address, such as `0.0.0.0` for every IPv4
+address. The server has no authentication, so it logs a warning when it listens on any address
+but a loopback one. Give `--port` to use another port. Started by systemd socket activation, it
+uses the socket systemd passes instead. It exits after 30 minutes without a connection, or the
+number of seconds given with `--idle-timeout` (`0` to never exit). It serves:
+
+| Request                   | Body                                                           | Response                                                                        |
+|:--------------------------|:---------------------------------------------------------------|:--------------------------------------------------------------------------------|
+| `POST /ghi-to-poa`        | A JSON object of the `ghi-to-poa.py` options, without the `--` | The JSON object `ghi-to-poa.py` outputs                                         |
+| `POST /pv-expected-power` | A JSON object of the `pv-expected-power.py` options, likewise  | The JSON object `pv-expected-power.py` outputs                                  |
+| `GET /health`             | None                                                           | The server's Python and library versions, uptime, and request and error counts  |
+
+For example, the first `ghi-to-poa.py` command above as a request:
+
+```sh
+curl -s http://127.0.0.1:8099/ghi-to-poa -d '{
+  "latitude": -36.8509, "longitude": 174.7645, "zone": "Pacific/Auckland",
+  "array-tilt": 2.5, "array-azimuth": 170, "date": "2024-11-16T10:00", "irradiance": 1000
+}'
+```
+
+Option values can be JSON numbers, booleans or strings, and `null` is the same as leaving the option
+out. An invalid request returns status 400 with a JSON object whose `error` is the message the script
+would print, for example:
+
+```json
+{"error": "--latitude: value '95.0' not a number between -90 and 90"}
+```
+
+`/ghi-to-poa` returns the same values as `ghi-to-poa.py` for every plausible reading, because the
+server calculates the POA irradiance with the expected power script's code in
+[def/sn_pvlib.py](./def/sn_pvlib.py). That code differs on purpose for these inputs:
+
+- a local time repeated when daylight saving time ends is taken as the standard time, and a local
+  time it skips is moved forward, where `ghi-to-poa.py` fails
+- a GHI below 0 is taken as 0, where `ghi-to-poa.py` gives a negative POA
+- DNI is capped at the extraterrestrial irradiance, so a GHI that is impossible for the sun position
+  does not give an impossible POA
+- a negative tilt is the same tilt facing the other way, where `ghi-to-poa.py`'s Perez model gives
+  another POA
+- it rejects some options `ghi-to-poa.py` accepts: a missing latitude, longitude or GHI, which
+  `ghi-to-poa.py` takes as 0; a GHI above 2000 W/m²; a latitude, longitude or tilt out of range; a
+  number that is not finite; and an unknown transposition model in bifacial mode
+
+The [def/sn-pvlib-server-check.py](./def/sn-pvlib-server-check.py) script checks the server. Run it
+in the virtual environment:
+
+```sh
+python def/sn-pvlib-server-check.py
+```
+
+It checks that:
+
+- each endpoint returns its script's output for the same options, except for the inputs above,
+  which differ as described
+- errors are returned as JSON, with the script's message for invalid options
+- the server answers requests on a kept-alive connection without delay, serves clients
+  concurrently, exits when idle, listens on the `--host` address, IPv6 included, warns when that
+  is not a loopback address, and works with systemd socket activation, when
+  `systemd-socket-activate` is installed
 
 [expr]: https://solarnetwork.github.io/solarnode-handbook/users/expressions/
 [metadata]: https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata
