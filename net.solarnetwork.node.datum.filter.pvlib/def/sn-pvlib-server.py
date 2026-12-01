@@ -56,8 +56,10 @@ DEFAULT_IDLE_TIMEOUT = 1800
 MAX_BODY = 64 * 1024
 
 # seconds a connection can wait for its client, such as between kept-alive
-# requests, before it is closed
-CONNECTION_TIMEOUT = 60
+# requests, before it is closed: longer than the minute between a node's usual
+# samples, so a client sampling every minute keeps its connection, rather than
+# sending its next request just as the server closes it
+CONNECTION_TIMEOUT = 90
 
 # the first file descriptor of the sockets systemd passes (SD_LISTEN_FDS_START)
 SYSTEMD_FIRST_FD = 3
