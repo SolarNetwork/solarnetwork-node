@@ -4,6 +4,10 @@ Inject a **plane-of-array** (POA) irradiance property based on a set of PV chara
 and a measured **global horizontal irradiance** (GHI) property value, using the [pvlib][pvlib]
 library.
 
+The plugin also provides a **PV Expected Power Calculator (pvlib)** filter, which injects the
+expected power of a PV array. See [README-ExpectedPower.md](./README-ExpectedPower.md) for more
+information.
+
 # Use
 
 Once installed, a new **POA Irradiance Calculator (pvlib)** component will appear on the
@@ -58,7 +62,7 @@ Each filter configuration contains the following overall settings:
 | Ground Coverage Ratio   | The ratio of PV row width to row spacing, used when **Backtrack** or **Bifacial** is enabled. Defaults to `0.2857`. Set a realistic value in bifacial mode, as the default overstates the rear-side gain.                                                                                                           |
 | Bifacial                | If enabled, model bifacial modules in long rows on flat ground: the POA irradiance then includes the rear-side irradiance, weighted by the **Bifaciality** and loss factors.                                                                                                                                        |
 | Bifaciality             | The ratio of rear to front module efficiency, from `0` to `1`, used when **Bifacial** is enabled. Defaults to `0.8`.                                                                                                                                                                                                |
-| Albedo                  | The fraction of irradiance reflected by the ground, from `0` to `1`, for example `0.2` for grass or `0.8` for fresh snow. Defaults to `0.25`. Requires an updated **Command**.                                                                                                                                      |
+| Albedo                  | The fraction of irradiance reflected by the ground, from `0` to `1`, for example `0.2` for grass or `0.8` for fresh snow. Defaults to `0.25`. Applies with or without **Bifacial**.                                                                                                                                 |
 | Row Height              | The height of the PV row center above the ground, in the same units as **Row Pitch**, greater than `0` up to `100`, used when **Bifacial** is enabled. Defaults to `1.5`.                                                                                                                                           |
 | Row Pitch               | The distance between adjacent PV rows, in the same units as **Row Height**, greater than `0` up to `1000`, used when **Bifacial** is enabled. Defaults to `5`.                                                                                                                                                      |
 | Shade Factor            | The fractional rear-side irradiance loss from shading by the mounting structure, from `-1` to `0`, used when **Bifacial** is enabled. Defaults to `-0.02`.                                                                                                                                                          |
@@ -147,6 +151,10 @@ The supported metadata parameters are:
 | `transmissionFactor` | Fractional rear-side irradiance loss from module features such as the junction box, used in bifacial mode, between `-1` and `0`; defaults to `0`        |
 
 # Expressions
+
+This section covers the **POA Irradiance Calculator (pvlib)** filter. See the
+[SolarNode Handbook](https://solarnetwork.github.io/solarnode-handbook/users/datum-filters/pvlib-expgen/#expressions)
+for the expressions of the **PV Expected Power Calculator (pvlib)** filter.
 
 Any number of [expressions][expr] can be configured on the **Expression** list. Expressions can
 reference datum properties as usually, and additionally any properties returned by the
