@@ -38,14 +38,18 @@ import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.springframework.context.support.ResourceBundleMessageSource;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import net.solarnetwork.common.expr.spel.SpelExpressionService;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.DatumSamplesOperations;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
+import net.solarnetwork.node.datum.pvlib.BasePvlibDatumFilterService;
 import net.solarnetwork.node.datum.pvlib.PvlibPoaDatumFilterService;
 import net.solarnetwork.node.domain.datum.SimpleDatum;
 import net.solarnetwork.node.service.DatumMetadataService;
@@ -53,12 +57,18 @@ import net.solarnetwork.node.service.MetadataService;
 import net.solarnetwork.service.OptionalService;
 import net.solarnetwork.service.OptionalService.OptionalFilterableService;
 import net.solarnetwork.service.StaticOptionalService;
+import net.solarnetwork.service.StaticOptionalServiceCollection;
+import net.solarnetwork.settings.GroupSettingSpecifier;
+import net.solarnetwork.settings.KeyedSettingSpecifier;
+import net.solarnetwork.settings.MultiValueSettingSpecifier;
+import net.solarnetwork.settings.SettingSpecifier;
 
 /**
- * Test cases for the {@link PvlibPoaDatumFilterService} class.
+ * Test cases for the {@link PvlibPoaDatumFilterService} class, running its
+ * command.
  *
  * @author elijah
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 public class PvlibPoaDatumFilterServiceTests {
@@ -110,6 +120,8 @@ public class PvlibPoaDatumFilterServiceTests {
 		service.setLat(new BigDecimal("-36.8485"));
 		service.setLon(new BigDecimal("174.7633"));
 		service.setTimeZoneId("Pacific/Auckland");
+		// no server, so the filter runs the command
+		service.setServerUrl(null);
 	}
 
 	@After
@@ -192,11 +204,34 @@ public class PvlibPoaDatumFilterServiceTests {
 					entry("--array-azimuth", "0"),
 					entry("--transpose", "haydavies"),
 					entry("--irradiance", "800"),
-					entry("--date", "2026-01-15T14:00"))
+					entry("--date", "2026-01-15T14:00+13:00"))
 			.as("Bifacial mode not provided when not configured")
 			.doesNotContainKey(BIFACIAL_OPTION)
 			.as("Bifacial options not provided when not configured")
 			.doesNotContainKeys(BIFACIAL_VALUE_OPTIONS)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void date_repeatedLocalTime_distinctOffsets() {
+		// GIVEN
+		// daylight saving time ends at 03:00 on 5 April 2026 in Auckland, so 02:30 happens twice
+		final SimpleDatum daylight = SimpleDatum.nodeDatum(SOURCE_ID,
+				Instant.parse("2026-04-04T13:30:00Z"), createTestDatum().getSamples());
+		final SimpleDatum standard = SimpleDatum.nodeDatum(SOURCE_ID,
+				Instant.parse("2026-04-04T14:30:00Z"), createTestDatum().getSamples());
+
+		// WHEN
+		service.filter(daylight, daylight.getSamples(), emptyMap());
+		service.filter(standard, standard.getSamples(), emptyMap());
+
+		// THEN
+		// @formatter:off
+		and.then(service.commands)
+			.as("Each repeated local time passed with its own UTC offset")
+			.extracting(cmd -> cmd.get(cmd.indexOf("--date") + 1))
+			.containsExactly("2026-04-05T02:30+13:00", "2026-04-05T02:30+12:00")
 			;
 		// @formatter:on
 	}
@@ -500,6 +535,47 @@ public class PvlibPoaDatumFilterServiceTests {
 	}
 
 	@Test
+	public void datumMetadata_expectedPowerKeys_notProvided() {
+		// GIVEN
+		service.setMetadataPath(META_PATH);
+
+		// metadata shared with an expected power filter, which GHI to POA does not accept
+		// @formatter:off
+		final GeneralDatumMetadata meta = pvCharacteristicsMetadata(pvCharacteristics(
+				"gcr", 0.35,
+				"pdc0", 6000,
+				"gammaPdc", -0.0035,
+				"racking", "open_rack_glass_glass",
+				"installDate", "2021-03-01",
+				"degradationRate", 0.005,
+				"acRating", 5000,
+				"inverterEfficiency", 0.96,
+				"lossPercent", 12,
+				"poaSensorTilt", 20,
+				"poaSensorAzimuth", 270));
+		// @formatter:on
+		given(datumMetadataService.getSourceMetadata(SOURCE_ID)).willReturn(meta);
+
+		final SimpleDatum datum = createTestDatum();
+
+		// WHEN
+		service.filter(datum, datum.getSamples(), emptyMap());
+
+		// THEN
+		then(datumMetadataService).should().getSourceMetadata(SOURCE_ID);
+		// @formatter:off
+		and.then(executedCommandArguments())
+			.as("GHI to POA option provided from datum metadata")
+			.containsEntry("--gcr", "0.35")
+			.as("Expected power options not provided")
+			.doesNotContainKeys("--pdc0", "--gamma-pdc", "--racking", "--install-date",
+					"--degradation-rate", "--ac-rating", "--inverter-efficiency", "--loss-percent",
+					"--poa-sensor-tilt", "--poa-sensor-azimuth")
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void poaGlobalResult() {
 		// GIVEN
 		service.setBifacial(true);
@@ -558,6 +634,52 @@ public class PvlibPoaDatumFilterServiceTests {
 			.as("POA front result extracted")
 			.returns(new BigDecimal("934.1"),
 					from(s -> s.getSampleBigDecimal(Instantaneous, DEFAULT_POA_PROPERTY_NAME)))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void settings() {
+		// GIVEN
+		final ResourceBundleMessageSource messageSource = new ResourceBundleMessageSource();
+		messageSource.setBasenames(PvlibPoaDatumFilterService.class.getName(),
+				BasePvlibDatumFilterService.class.getName(),
+				"net.solarnetwork.node.service.support.ExpressionConfig",
+				"net.solarnetwork.node.service.support.BaseDatumFilterSupport",
+				"net.solarnetwork.service.support.BasicIdentifiable");
+		service.setMessageSource(messageSource);
+		service.setExpressionServices(
+				new StaticOptionalServiceCollection<>(List.of(new SpelExpressionService())));
+
+		// WHEN
+		final List<SettingSpecifier> settings = service.getSettingSpecifiers();
+
+		// THEN
+		final List<KeyedSettingSpecifier<?>> keyed = settings.stream()
+				.filter(KeyedSettingSpecifier.class::isInstance)
+				.<KeyedSettingSpecifier<?>> map(s -> (KeyedSettingSpecifier<?>) s).toList();
+		// @formatter:off
+		and.then(keyed)
+			.as("Every setting has a title")
+			.allSatisfy(s -> and.then(messageSource.getMessage(s.getKey() + ".key", null, null,
+					Locale.ENGLISH)).as("Title of %s", s.getKey()).isNotBlank())
+			;
+		and.then(settings)
+			.as("Every list setting has a title")
+			.filteredOn(GroupSettingSpecifier.class::isInstance)
+			.extracting(s -> ((GroupSettingSpecifier) s).getKey())
+			.filteredOn(k -> k != null)
+			.contains("expressionConfigs")
+			.allSatisfy(k -> and.then(messageSource.getMessage(k + ".key", null, null,
+					Locale.ENGLISH)).as("Title of %s", k).isNotBlank())
+			;
+		and.then(keyed)
+			.as("Transposition model menu has each model, with its title")
+			.filteredOn(MultiValueSettingSpecifier.class::isInstance)
+			.filteredOn(s -> "transpositionModelName".equals(s.getKey()))
+			.singleElement()
+			.extracting(s -> ((MultiValueSettingSpecifier) s).getValueTitles())
+			.isEqualTo(Map.of("haydavies", "Hay & Davies", "perez-driesse", "Perez-Driesse"))
 			;
 		// @formatter:on
 	}

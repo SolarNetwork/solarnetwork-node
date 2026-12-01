@@ -1,8 +1,10 @@
 .DS_Store
 .moquette_uuid
+.vscode
+junit*.properties
 /solarnetwork-osgi-target
 CLAUDE.md
 test.jpage
+__pycache__/
 build/
 target/
-junit*.properties

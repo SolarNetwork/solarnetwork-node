@@ -8,5 +8,9 @@
 		<!-- Testing -->
 		<dependency org="net.solarnetwork.common.test" name="net.solarnetwork.common.test" rev="2.4.0"/>
 		<dependency org="net.solarnetwork.node.test" name="net.solarnetwork.node.test" rev="3.1.0"/>
+
+		<!-- Testing support -->
+		<dependency org="net.solarnetwork.common" name="net.solarnetwork.common.expr.spel" rev="4.0.0"/>
+		<dependency org="org.eclipse.jetty" name="jetty-server" rev="12.0.22"/>
     </dependencies>
 </ivy-module>
