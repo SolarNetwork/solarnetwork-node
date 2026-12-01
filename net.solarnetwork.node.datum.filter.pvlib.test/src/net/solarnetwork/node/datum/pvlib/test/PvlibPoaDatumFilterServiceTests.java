@@ -526,6 +526,47 @@ public class PvlibPoaDatumFilterServiceTests {
 	}
 
 	@Test
+	public void datumMetadata_expectedPowerKeys_notProvided() {
+		// GIVEN
+		service.setMetadataPath(META_PATH);
+
+		// metadata shared with an expected power filter, which GHI to POA does not accept
+		// @formatter:off
+		final GeneralDatumMetadata meta = pvCharacteristicsMetadata(pvCharacteristics(
+				"gcr", 0.35,
+				"pdc0", 6000,
+				"gammaPdc", -0.0035,
+				"racking", "open_rack_glass_glass",
+				"installDate", "2021-03-01",
+				"degradationRate", 0.005,
+				"acRating", 5000,
+				"inverterEfficiency", 0.96,
+				"lossPercent", 12,
+				"poaSensorTilt", 20,
+				"poaSensorAzimuth", 270));
+		// @formatter:on
+		given(datumMetadataService.getSourceMetadata(SOURCE_ID)).willReturn(meta);
+
+		final SimpleDatum datum = createTestDatum();
+
+		// WHEN
+		service.filter(datum, datum.getSamples(), emptyMap());
+
+		// THEN
+		then(datumMetadataService).should().getSourceMetadata(SOURCE_ID);
+		// @formatter:off
+		and.then(executedCommandArguments())
+			.as("GHI to POA option provided from datum metadata")
+			.containsEntry("--gcr", "0.35")
+			.as("Expected power options not provided")
+			.doesNotContainKeys("--pdc0", "--gamma-pdc", "--racking", "--install-date",
+					"--degradation-rate", "--ac-rating", "--inverter-efficiency", "--loss-percent",
+					"--poa-sensor-tilt", "--poa-sensor-azimuth")
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void poaGlobalResult() {
 		// GIVEN
 		service.setBifacial(true);

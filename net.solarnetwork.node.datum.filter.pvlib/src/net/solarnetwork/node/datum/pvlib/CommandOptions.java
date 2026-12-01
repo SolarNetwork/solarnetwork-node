@@ -25,9 +25,14 @@ package net.solarnetwork.node.datum.pvlib;
 /**
  * Enumeration of command options with associated metadata keys.
  *
+ * <p>
+ * The expected power calculation accepts all of these options, and the GHI to
+ * POA irradiance calculation all but those added in version 1.4.
+ * </p>
+ *
  * @author matt
  * @author elijah
- * @version 1.3
+ * @version 1.4
  */
 public enum CommandOptions {
 
@@ -164,6 +169,111 @@ public enum CommandOptions {
 	 * @since 1.3
 	 */
 	TransmissionFactor("--transmission-factor", "transmissionFactor"),
+
+	/**
+	 * The POA irradiance value.
+	 *
+	 * @since 1.4
+	 */
+	Poa("--poa", null),
+
+	/**
+	 * An air temperature value, in degrees Celsius.
+	 *
+	 * @since 1.4
+	 */
+	TempAir("--temp-air", null),
+
+	/**
+	 * A wind speed value, in meters per second.
+	 *
+	 * @since 1.4
+	 */
+	WindSpeed("--wind-speed", null),
+
+	/**
+	 * A module back-surface temperature value, in degrees Celsius.
+	 *
+	 * @since 1.4
+	 */
+	TempModule("--temp-module", null),
+
+	/**
+	 * A POA irradiance sensor tilt angle value, in degrees from horizontal,
+	 * from {@code -90} to {@code 90}, for a sensor that is not in the array
+	 * plane.
+	 *
+	 * @since 1.4
+	 */
+	PoaSensorTilt("--poa-sensor-tilt", "poaSensorTilt"),
+
+	/**
+	 * A POA irradiance sensor angle value, in degrees clockwise from north, for
+	 * a sensor that is not in the array plane.
+	 *
+	 * @since 1.4
+	 */
+	PoaSensorAzimuth("--poa-sensor-azimuth", "poaSensorAzimuth"),
+
+	/**
+	 * A PV array DC nameplate rating value, in watts.
+	 *
+	 * @since 1.4
+	 */
+	Pdc0("--pdc0", "pdc0"),
+
+	/**
+	 * A power temperature coefficient value, as a fraction per degree Celsius,
+	 * from {@code -0.02} to {@code 0}.
+	 *
+	 * @since 1.4
+	 */
+	GammaPdc("--gamma-pdc", "gammaPdc"),
+
+	/**
+	 * The racking type, for the cell temperature model; see {@link Racking}
+	 * for supported values.
+	 *
+	 * @since 1.4
+	 */
+	Racking("--racking", "racking"),
+
+	/**
+	 * A PV array install date value, as {@code YYYY-MM-DD}.
+	 *
+	 * @since 1.4
+	 */
+	InstallDate("--install-date", "installDate"),
+
+	/**
+	 * An annual DC rating degradation value, as a fraction from {@code 0} to
+	 * {@code 0.1}.
+	 *
+	 * @since 1.4
+	 */
+	DegradationRate("--degradation-rate", "degradationRate"),
+
+	/**
+	 * A total DC loss value, in percent, from {@code 0} to {@code 100}.
+	 *
+	 * @since 1.4
+	 */
+	LossPercent("--loss-percent", "lossPercent"),
+
+	/**
+	 * An inverter AC rating value, in watts.
+	 *
+	 * @since 1.4
+	 */
+	AcRating("--ac-rating", "acRating"),
+
+	/**
+	 * A nominal inverter efficiency value, from {@code 0} (exclusive) to
+	 * {@code 1}.
+	 *
+	 * @since 1.4
+	 */
+	InverterEfficiency("--inverter-efficiency", "inverterEfficiency"),
 
 	;
 

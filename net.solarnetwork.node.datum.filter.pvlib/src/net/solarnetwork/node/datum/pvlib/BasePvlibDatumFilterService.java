@@ -26,6 +26,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
+import static java.util.Collections.unmodifiableSet;
 import static net.solarnetwork.codec.JsonUtils.STRING_MAP_TYPE;
 import static net.solarnetwork.service.OptionalService.service;
 import static net.solarnetwork.service.OptionalServiceCollection.services;
@@ -48,16 +49,20 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.net.http.HttpTimeoutException;
 import java.time.InstantSource;
+import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -148,6 +153,11 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	private static final BigDecimal NEGATIVE_ONE = BigDecimal.ONE.negate();
 	private static final BigDecimal MAX_ROW_HEIGHT = new BigDecimal(100);
 	private static final BigDecimal MAX_ROW_PITCH = new BigDecimal(1000);
+	private static final BigDecimal NEGATIVE_DEGREES_90 = DEGREES_90.negate();
+	private static final BigDecimal MAX_POWER = new BigDecimal(1_000_000_000);
+	private static final BigDecimal MIN_GAMMA_PDC = new BigDecimal("-0.02");
+	private static final BigDecimal MAX_DEGRADATION_RATE = new BigDecimal("0.1");
+	private static final BigDecimal MAX_LOSS_PERCENT = new BigDecimal(100);
 
 	private final OptionalService<DatumMetadataService> datumMetadataService;
 	private final OptionalFilterableService<MetadataService> characteristicsMetadataService;
@@ -155,6 +165,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	private final String calculationName;
 	private final String defaultCommand;
 	private final String serverPath;
+	private final Set<CommandOptions> acceptedOptions;
 
 	private String metadataPath;
 	private String alternateMetadataPath;
@@ -210,13 +221,17 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param serverPath
 	 *        the path of the calculation on the pvlib server, for example
 	 *        {@code /ghi-to-poa}
+	 * @param acceptedOptions
+	 *        the options the calculation accepts: only these are read from
+	 *        metadata
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
 	protected BasePvlibDatumFilterService(InstantSource clock, ObjectMapper objectMapper,
 			OptionalService<DatumMetadataService> datumMetadataService,
 			OptionalFilterableService<MetadataService> characteristicsMetadataService,
-			String calculationName, String defaultCommand, String serverPath) {
+			String calculationName, String defaultCommand, String serverPath,
+			Set<CommandOptions> acceptedOptions) {
 		super(clock);
 		this.objectMapper = requireNonNullArgument(objectMapper, "objectMapper");
 		this.datumMetadataService = requireNonNullArgument(datumMetadataService, "datumMetadataService");
@@ -225,6 +240,9 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 		this.calculationName = requireNonNullArgument(calculationName, "calculationName");
 		this.defaultCommand = requireNonNullArgument(defaultCommand, "defaultCommand");
 		this.serverPath = requireNonNullArgument(serverPath, "serverPath");
+		final Set<CommandOptions> opts = EnumSet.noneOf(CommandOptions.class);
+		opts.addAll(requireNonNullArgument(acceptedOptions, "acceptedOptions"));
+		this.acceptedOptions = unmodifiableSet(opts);
 		this.command = defaultCommand;
 	}
 
@@ -313,6 +331,23 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 			DatumSamplesOperations samples);
 
 	/**
+	 * Add the calculation options from this filter's own settings, other than
+	 * those this class has.
+	 *
+	 * <p>
+	 * These are added after the settings this class has, and before any
+	 * metadata parameters, which override them. This implementation does
+	 * nothing.
+	 * </p>
+	 *
+	 * @param options
+	 *        the calculation options to add to
+	 */
+	protected void putSettingOptions(Map<String, String> options) {
+		// no other settings
+	}
+
+	/**
 	 * Add datum properties from a calculation result.
 	 *
 	 * <p>
@@ -392,6 +427,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 		putCommandArgument(cmdArguments, CommandOptions.RowPitch, rowPitch);
 		putCommandArgument(cmdArguments, CommandOptions.ShadeFactor, shadeFactor);
 		putCommandArgument(cmdArguments, CommandOptions.TransmissionFactor, transmissionFactor);
+		putSettingOptions(cmdArguments);
 
 		final String metaPath = nonEmptyString(metadataPath);
 		final String altMetaPath = nonEmptyString(alternateMetadataPath);
@@ -459,7 +495,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 		if ( params == null ) {
 			return;
 		}
-		for ( CommandOptions opt : CommandOptions.values() ) {
+		for ( CommandOptions opt : acceptedOptions ) {
 			String metaKey = opt.getMetadataKey();
 			if ( metaKey == null ) {
 				continue;
@@ -502,9 +538,9 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *
 	 * <p>
 	 * Tracker options are validated against the value ranges supported by pvlib
-	 * {@code tracking.singleaxis()}, and bifacial options against the value
-	 * ranges supported by the command; other options are normalized without
-	 * validation.
+	 * {@code tracking.singleaxis()}, and bifacial and expected power options
+	 * against the values supported by the command; other options are
+	 * normalized without validation.
 	 * </p>
 	 *
 	 * @param opt
@@ -554,6 +590,44 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 			case TransmissionFactor:
 				return rangedDecimalArgumentValue(val, NEGATIVE_ONE, false, BigDecimal.ZERO);
 
+			case PoaSensorTilt:
+				return rangedDecimalArgumentValue(val, NEGATIVE_DEGREES_90, false, DEGREES_90);
+
+			case PoaSensorAzimuth: {
+				BigDecimal n = decimalValue(val);
+				return (n != null ? n.toPlainString() : null);
+			}
+
+			case Pdc0:
+			case AcRating:
+				return rangedDecimalArgumentValue(val, BigDecimal.ZERO, true, MAX_POWER);
+
+			case GammaPdc:
+				return rangedDecimalArgumentValue(val, MIN_GAMMA_PDC, false, BigDecimal.ZERO);
+
+			case DegradationRate:
+				return rangedDecimalArgumentValue(val, BigDecimal.ZERO, false, MAX_DEGRADATION_RATE);
+
+			case LossPercent:
+				return rangedDecimalArgumentValue(val, BigDecimal.ZERO, false, MAX_LOSS_PERCENT);
+
+			case InverterEfficiency:
+				return rangedDecimalArgumentValue(val, BigDecimal.ZERO, true, BigDecimal.ONE);
+
+			case Racking:
+				try {
+					return Racking.forKey(val.toString().trim()).getKey();
+				} catch ( IllegalArgumentException e ) {
+					return null;
+				}
+
+			case InstallDate:
+				try {
+					return LocalDate.parse(val.toString().trim()).toString();
+				} catch ( DateTimeParseException e ) {
+					return null;
+				}
+
 			default:
 				return (val instanceof BigDecimal n ? n.toPlainString() : val.toString());
 		}
@@ -561,10 +635,8 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 
 	private static String rangedDecimalArgumentValue(Object val, BigDecimal min, boolean minExclusive,
 			BigDecimal max) {
-		BigDecimal n;
-		try {
-			n = (val instanceof BigDecimal d ? d : new BigDecimal(val.toString().trim()));
-		} catch ( NumberFormatException e ) {
+		final BigDecimal n = decimalValue(val);
+		if ( n == null ) {
 			return null;
 		}
 		final int minCompare = n.compareTo(min);
@@ -572,6 +644,14 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 			return null;
 		}
 		return n.toPlainString();
+	}
+
+	private static BigDecimal decimalValue(Object val) {
+		try {
+			return (val instanceof BigDecimal d ? d : new BigDecimal(val.toString().trim()));
+		} catch ( NumberFormatException e ) {
+			return null;
+		}
 	}
 
 	/**

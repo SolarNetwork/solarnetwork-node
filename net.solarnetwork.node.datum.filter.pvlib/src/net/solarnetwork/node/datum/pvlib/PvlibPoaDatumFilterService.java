@@ -26,8 +26,10 @@ import static net.solarnetwork.node.Constants.solarNodeHome;
 import static net.solarnetwork.util.StringUtils.nonEmptyString;
 import java.math.BigDecimal;
 import java.time.InstantSource;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.DatumSamplesOperations;
@@ -68,6 +70,17 @@ public class PvlibPoaDatumFilterService extends BasePvlibDatumFilterService {
 
 	/** The {@code poaResultKey} property default value. */
 	public static final String DEFAULT_POA_RESULT_KEY = "poa_global";
+
+	/** The options of the GHI to POA irradiance calculation. */
+	private static final Set<CommandOptions> OPTIONS = EnumSet.of(CommandOptions.Latitude,
+			CommandOptions.Lonitude, CommandOptions.Altitude, CommandOptions.TimeZone,
+			CommandOptions.Tilt, CommandOptions.Azimuth, CommandOptions.MinCosZenith,
+			CommandOptions.MaxZenith, CommandOptions.Date, CommandOptions.Ghi,
+			CommandOptions.TranspositionModel, CommandOptions.Tracking, CommandOptions.AxisTilt,
+			CommandOptions.AxisAzimuth, CommandOptions.MaxAngle, CommandOptions.Backtrack,
+			CommandOptions.Gcr, CommandOptions.Bifacial, CommandOptions.Bifaciality,
+			CommandOptions.Albedo, CommandOptions.RowHeight, CommandOptions.RowPitch,
+			CommandOptions.ShadeFactor, CommandOptions.TransmissionFactor);
 
 	private String ghiPropertyName = DEFAULT_GHI_PROPERTY_NAME;
 	private String poaPropertyName = DEFAULT_POA_PROPERTY_NAME;
@@ -110,7 +123,7 @@ public class PvlibPoaDatumFilterService extends BasePvlibDatumFilterService {
 			OptionalService<DatumMetadataService> datumMetadataService,
 			OptionalFilterableService<MetadataService> characteristicsMetadataService) {
 		super(clock, objectMapper, datumMetadataService, characteristicsMetadataService,
-				"GHI -> POA irradiance", DEFAULT_COMMAND, "/ghi-to-poa");
+				"GHI -> POA irradiance", DEFAULT_COMMAND, "/ghi-to-poa", OPTIONS);
 	}
 
 	@Override
