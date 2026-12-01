@@ -89,11 +89,14 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 	private static final int GHI = 800;
 	private static final String POA_PROPERTY_NAME = "irradiance_poa";
 	private static final BigDecimal POA = new BigDecimal("812.5");
+	private static final String POA_BACK_PROPERTY_NAME = "irradiance_poa_back";
+	private static final BigDecimal POA_BACK = new BigDecimal("96.5");
 
 	/** The expected power options that have metadata keys. */
 	private static final String[] EXPECTED_POWER_VALUE_OPTIONS = new String[] { "--poa-sensor-tilt",
 			"--poa-sensor-azimuth", "--gamma-pdc", "--install-date", "--degradation-rate", "--ac-rating",
-			"--inverter-efficiency", "--loss-percent" };
+			"--inverter-efficiency", "--loss-percent", "--loss-low-light-percent",
+			"--loss-wiring-percent" };
 
 	/**
 	 * Test filter that captures the command instead of running it.
@@ -246,6 +249,8 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 		service.setAcRating(new BigDecimal("5000"));
 		service.setInverterEfficiency(new BigDecimal("0.97"));
 		service.setLossPercent(new BigDecimal("14.08"));
+		service.setLossLowLightPercent(new BigDecimal("3"));
+		service.setLossWiringPercent(new BigDecimal("1.5"));
 
 		final SimpleDatum datum = createGhiDatum();
 
@@ -266,7 +271,9 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 					entry("--degradation-rate", "0.006"),
 					entry("--ac-rating", "5000"),
 					entry("--inverter-efficiency", "0.97"),
-					entry("--loss-percent", "14.08"))
+					entry("--loss-percent", "14.08"),
+					entry("--loss-low-light-percent", "3"),
+					entry("--loss-wiring-percent", "1.5"))
 			;
 		// @formatter:on
 	}
@@ -281,6 +288,8 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 		service.setAcRating(new BigDecimal("1000000000"));
 		service.setInverterEfficiency(BigDecimal.ONE);
 		service.setLossPercent(new BigDecimal("100"));
+		service.setLossLowLightPercent(new BigDecimal("20"));
+		service.setLossWiringPercent(BigDecimal.ZERO);
 
 		final SimpleDatum datum = createGhiDatum();
 
@@ -298,7 +307,9 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 					entry("--degradation-rate", "0"),
 					entry("--ac-rating", "1000000000"),
 					entry("--inverter-efficiency", "1"),
-					entry("--loss-percent", "100"))
+					entry("--loss-percent", "100"),
+					entry("--loss-low-light-percent", "20"),
+					entry("--loss-wiring-percent", "0"))
 			;
 		// @formatter:on
 	}
@@ -314,6 +325,8 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 		service.setAcRating(BigDecimal.ZERO);
 		service.setInverterEfficiency(BigDecimal.ZERO);
 		service.setLossPercent(new BigDecimal("-1"));
+		service.setLossLowLightPercent(new BigDecimal("20.5"));
+		service.setLossWiringPercent(new BigDecimal("-0.5"));
 
 		final SimpleDatum datum = createGhiDatum();
 
@@ -384,6 +397,8 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 		service.setGammaPdc(new BigDecimal("-0.004"));
 		service.setRacking(Racking.CloseMountGlassGlass);
 		service.setLossPercent(new BigDecimal("11"));
+		service.setLossLowLightPercent(new BigDecimal("3"));
+		service.setLossWiringPercent(new BigDecimal("2"));
 
 		// @formatter:off
 		final GeneralDatumMetadata meta = pvCharacteristicsMetadata(pvCharacteristics(
@@ -396,7 +411,9 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 				"degradationRate", "0.004",
 				"acRating", 5000,
 				"inverterEfficiency", 0.98,
-				"lossPercent", 12.5));
+				"lossPercent", 12.5,
+				"lossLowLightPercent", 2.5,
+				"lossWiringPercent", 1));
 		// @formatter:on
 		given(datumMetadataService.getSourceMetadata(SOURCE_ID)).willReturn(meta);
 
@@ -420,7 +437,9 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 					entry("--degradation-rate", "0.004"),
 					entry("--ac-rating", "5000"),
 					entry("--inverter-efficiency", "0.98"),
-					entry("--loss-percent", "12.5"))
+					entry("--loss-percent", "12.5"),
+					entry("--loss-low-light-percent", "2.5"),
+					entry("--loss-wiring-percent", "1"))
 			;
 		// @formatter:on
 	}
@@ -539,6 +558,8 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 		service.setAcRating(new BigDecimal("5000"));
 		service.setInverterEfficiency(new BigDecimal("0.96"));
 		service.setLossPercent(new BigDecimal("11"));
+		service.setLossLowLightPercent(new BigDecimal("3"));
+		service.setLossWiringPercent(new BigDecimal("2"));
 
 		// @formatter:off
 		final GeneralDatumMetadata meta = pvCharacteristicsMetadata(pvCharacteristics(
@@ -551,7 +572,9 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 				"degradationRate", 0.2,
 				"acRating", 0,
 				"inverterEfficiency", 1.2,
-				"lossPercent", 101));
+				"lossPercent", 101,
+				"lossLowLightPercent", 25,
+				"lossWiringPercent", "two"));
 		// @formatter:on
 		given(datumMetadataService.getSourceMetadata(SOURCE_ID)).willReturn(meta);
 
@@ -574,7 +597,9 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 					entry("--degradation-rate", "0.005"),
 					entry("--ac-rating", "5000"),
 					entry("--inverter-efficiency", "0.96"),
-					entry("--loss-percent", "11"))
+					entry("--loss-percent", "11"),
+					entry("--loss-low-light-percent", "3"),
+					entry("--loss-wiring-percent", "2"))
 			.as("Invalid metadata value without a setting not provided")
 			.doesNotContainKey("--poa-sensor-azimuth")
 			;
@@ -692,6 +717,75 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 			.containsEntry("--poa", "812.5")
 			.as("GHI reading not provided without a GHI property")
 			.doesNotContainKey("--irradiance")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void poaBackReading() {
+		// GIVEN
+		service.setPoaPropertyName(POA_PROPERTY_NAME);
+		service.setPoaBackPropertyName(POA_BACK_PROPERTY_NAME);
+
+		final SimpleDatum datum = createTestDatum(POA_PROPERTY_NAME, POA, POA_BACK_PROPERTY_NAME,
+				POA_BACK);
+
+		// WHEN
+		service.filter(datum, datum.getSamples(), emptyMap());
+
+		// THEN
+		// @formatter:off
+		and.then(executedCommandArguments())
+			.as("POA and rear POA readings provided")
+			.contains(
+					entry("--poa", "812.5"),
+					entry("--poa-back", "96.5"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void poaBackReading_notConfigured() {
+		// GIVEN
+		service.setPoaPropertyName(POA_PROPERTY_NAME);
+
+		final SimpleDatum datum = createTestDatum(POA_PROPERTY_NAME, POA, POA_BACK_PROPERTY_NAME,
+				POA_BACK);
+
+		// WHEN
+		service.filter(datum, datum.getSamples(), emptyMap());
+
+		// THEN
+		// @formatter:off
+		and.then(executedCommandArguments())
+			.as("POA reading provided")
+			.containsEntry("--poa", "812.5")
+			.as("Rear POA reading not provided without a rear POA property")
+			.doesNotContainKey("--poa-back")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void poaBackReading_only_skipped() {
+		// GIVEN
+		service.setPoaPropertyName(POA_PROPERTY_NAME);
+		service.setPoaBackPropertyName(POA_BACK_PROPERTY_NAME);
+
+		final SimpleDatum datum = createTestDatum(POA_BACK_PROPERTY_NAME, POA_BACK);
+
+		// WHEN
+		DatumSamplesOperations result = service.filter(datum, datum.getSamples(), emptyMap());
+
+		// THEN
+		// @formatter:off
+		and.then(service.commands)
+			.as("Command not executed with only a rear POA reading")
+			.isEmpty()
+			;
+		and.then(result)
+			.as("Datum unchanged")
+			.isSameAs(datum.getSamples())
 			;
 		// @formatter:on
 	}
@@ -1018,11 +1112,11 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 			.as("Reading and output property settings in order")
 			.extracting(KeyedSettingSpecifier::getKey)
 			.containsSubsequence("ghiPropertyName", "poaPropertyName", "poaSensorTilt",
-					"poaSensorAzimuth", "tempAirPropertyName", "windSpeedPropertyName",
-					"tempModulePropertyName", "powerPropertyName", "lat", "pdc0", "gammaPdc",
-					"rackingName", "installDate", "degradationRate", "acRating",
-					"inverterEfficiency", "lossPercent", "serverUrl", "command",
-					"commandTimeoutSeconds", "powerResultKey")
+					"poaSensorAzimuth", "poaBackPropertyName", "tempAirPropertyName",
+					"windSpeedPropertyName", "tempModulePropertyName", "powerPropertyName", "lat",
+					"pdc0", "gammaPdc", "rackingName", "installDate", "degradationRate", "acRating",
+					"inverterEfficiency", "lossPercent", "lossLowLightPercent", "lossWiringPercent",
+					"serverUrl", "command", "commandTimeoutSeconds", "powerResultKey")
 			;
 		and.then(keyed)
 			.as("Setting defaults")

@@ -322,6 +322,16 @@ python def/pv-expected-power.py --latitude -36.8509 --longitude 174.7645 \
   --date 2026-11-19T09:00 --poa 800 --poa-sensor-azimuth 90
 ```
 
+Or for a bifacial array with front and rear POA readings, a low-light loss, and a wiring loss that
+falls with the power, taken out of the other losses:
+
+```sh
+python def/pv-expected-power.py --latitude -36.8509 --longitude 174.7645 \
+  --zone Pacific/Auckland --array-tilt 15 --array-azimuth 90 --pdc0 6000 \
+  --bifacial true --gcr 0.4 --date 2026-11-19T09:00 --poa 800 --poa-back 95 \
+  --loss-percent 9.61 --loss-low-light-percent 3 --loss-wiring-percent 2
+```
+
 The script outputs a JSON object. The expected AC power is `p_ac`, in watts. For example, the first
 command above outputs:
 
@@ -370,7 +380,7 @@ python def/pv-expected-power-check.py
 It checks that:
 
 - the expected power matches that of pvlib's own `ModelChain` for fixed and tracking arrays through
-  a day
+  a day, and with a low-light loss
 - the POA irradiance values match those of [ghi-to-poa.py](./def/ghi-to-poa.py) for the same
   options
 - the irradiance readings and the other options work as described in `--help`, and that errors are

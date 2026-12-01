@@ -24,14 +24,17 @@ The expected power of an array at one moment:
    reading through the same Erbs and transposition models.
 2. The array's POA irradiance: the POA reading when its sensor is in the array
    plane, otherwise transposed from the sky irradiance, the same as
-   ghi-to-poa.py (fixed or single-axis tracker, monofacial or bifacial).
+   ghi-to-poa.py (fixed or single-axis tracker, monofacial or bifacial). A
+   bifacial array's rear irradiance is a rear POA reading if there is one,
+   weighted the same way as the modelled one.
 3. The effective irradiance: the physical IAM model applied to the direct part
    of a transposed POA. A POA reading is taken as already effective, as a
    reference cell sees about the same angle-of-incidence losses as the modules.
 4. The cell temperature, from a module temperature reading if there is one,
    otherwise from the air temperature and wind speed, with the SAPM model.
-5. PVWatts DC power from the DC nameplate rating derated for age, less DC
-   losses, then the PVWatts inverter model, which clips at the AC rating.
+5. PVWatts DC power from the DC nameplate rating derated for age, with any
+   low-light loss, less DC losses and any wiring loss, then the PVWatts
+   inverter model, which clips at the AC rating.
 
 The POA irradiance is steps 1 and 2 from a GHI reading.
 """
@@ -87,7 +90,8 @@ GHI_SEARCH_STEP = 1
 
 # the irradiance_source result values: the array's POA irradiance is the POA
 # reading, or transposed from the GHI reading, or transposed from the GHI that
-# reproduces the POA reading
+# reproduces the POA reading; irradiance_source_back takes the same values for
+# a bifacial array's rear irradiance, with 'poa' for the rear POA reading
 SOURCE_POA = 'poa'
 SOURCE_GHI = 'ghi'
 SOURCE_GHI_FROM_POA = 'ghi_from_poa'
@@ -426,6 +430,12 @@ class PvArray:
                 'min_cos_zenith': self.min_cos_zenith,
                 'max_zenith': self.max_zenith}
 
+    def rear_weight(self) -> float:
+        """The weight of the rear irradiance in a bifacial array's effective
+        total, as infinite sheds weights its poa_back: the bifaciality, and the
+        shade and transmission factors."""
+        return self.bifaciality * (1 + self.shade_factor) * (1 + self.transmission_factor)
+
     def bifacial_values(self) -> dict:
         """The bifacial options used, as result keys."""
         return {'bifaciality': self.bifaciality,
@@ -488,6 +498,7 @@ def expected_power(*,
                    poa=None,
                    poa_sensor_tilt=None,
                    poa_sensor_azimuth=None,
+                   poa_back=None,
                    gamma_pdc=-0.004,
                    racking=DEFAULT_RACKING,
                    install_date=None,
@@ -495,6 +506,8 @@ def expected_power(*,
                    ac_rating=None,
                    inverter_efficiency=0.96,
                    loss_percent=None,
+                   loss_low_light_percent=None,
+                   loss_wiring_percent=None,
                    temp_air=None,
                    wind_speed=None,
                    temp_module=None,
@@ -514,6 +527,7 @@ def expected_power(*,
     poa = irradiance_reading('--poa', poa)
     check_range('--poa-sensor-tilt', poa_sensor_tilt, -90, 90)
     check_finite('--poa-sensor-azimuth', poa_sensor_azimuth)
+    poa_back = irradiance_reading('--poa-back', poa_back)
     check_range('--gamma-pdc', gamma_pdc, -0.02, 0)
     if racking not in RACKING_PARAMETERS:
         raise InputError("--racking: invalid value '%s', must be one of %s"
@@ -522,6 +536,8 @@ def expected_power(*,
     check_range('--ac-rating', ac_rating, 0, 1e9, lo_exclusive=True)
     check_range('--inverter-efficiency', inverter_efficiency, 0, 1, lo_exclusive=True)
     check_range('--loss-percent', loss_percent, 0, 100)
+    check_range('--loss-low-light-percent', loss_low_light_percent, 0, 20)
+    check_range('--loss-wiring-percent', loss_wiring_percent, 0, 20)
     check_range('--temp-air', temp_air, -60, 70)
     check_range('--wind-speed', wind_speed, 0, 100)
     check_range('--temp-module', temp_module, -60, 120)
@@ -544,15 +560,21 @@ def expected_power(*,
         sensor_in_plane = not array.tracking and math.isclose(sensor_tilt, array.array_tilt) and (
             sensor_tilt == 0 or math.isclose(sensor_azimuth, array.array_azimuth))
 
+    # the POA reading is the array's front irradiance when its sensor is in the
+    # array plane, and a rear POA reading is a bifacial array's rear irradiance
+    poa_in_plane = poa is not None and sensor_in_plane
+    rear_reading = array.bifacial and poa_back is not None
+    rear_modelled = array.bifacial and not rear_reading
+
     # the sky irradiance: from GHI if there is a reading, otherwise from the POA
-    # reading when needed (to transpose to the array, or for the rear side of a
-    # bifacial array)
+    # reading when needed (to transpose to the array, or to model the rear side
+    # of a bifacial array)
     sky = None
     sky_source = None
     if ghi is not None:
         sky = array.sky_irradiance(ghi)
         sky_source = SOURCE_GHI
-    elif not sensor_in_plane or array.bifacial:
+    elif not sensor_in_plane or rear_modelled:
         if sensor_in_plane:
             sensor_tilt, sensor_azimuth = surface_tilt.iloc[0], surface_azimuth.iloc[0]
         sky = array.sky_from_poa(poa, sensor_tilt, sensor_azimuth)
@@ -561,22 +583,31 @@ def expected_power(*,
     aoi = irradiance.aoi(surface_tilt, surface_azimuth,
                          solar_position['apparent_zenith'], solar_position['azimuth'])
 
-    poa_components = None if sky is None else array.transpose(sky)
+    # the transposed POA irradiance, for the array's front or the modelled rear
+    poa_components = None
+    if not poa_in_plane or rear_modelled:
+        poa_components = array.transpose(sky)
     # the rear irradiance, weighted by bifaciality, shade and transmission factors
     rear = 0.0
-    if array.bifacial:
+    if rear_reading:
+        rear = poa_back * array.rear_weight()
+    elif rear_modelled:
         rear = (poa_components['poa_global'] - poa_components['poa_front']).iloc[0]
 
-    if poa is not None and sensor_in_plane:
+    if poa_in_plane:
         irradiance_source = SOURCE_POA
         poa_values = {'poa_global': poa + rear}
         if array.bifacial:
             poa_values['poa_front'] = poa
-            poa_values['poa_back'] = poa_components['poa_back'].iloc[0]
+            poa_values['poa_back'] = (poa_back if rear_reading
+                                      else poa_components['poa_back'].iloc[0])
         effective_irradiance = poa + rear
     else:
         irradiance_source = sky_source
         poa_values = {k: poa_components[k].iloc[0] for k in poa_components}
+        if rear_reading:
+            poa_values['poa_global'] = poa_values['poa_front'] + rear
+            poa_values['poa_back'] = poa_back
         effective_irradiance = (poa_values['poa_direct'] * iam.physical(aoi.iloc[0])
                                 + poa_values['poa_diffuse'] + rear)
     poa_global = poa_values['poa_global']
@@ -604,11 +635,21 @@ def expected_power(*,
     degradation_factor = (1 - degradation_rate) ** age
     if loss_percent is None:
         loss_percent = pvsystem.pvwatts_losses(**DEFAULT_LOSSES)
+    # the low-light loss is Marion's adjustment, with k the shortfall at 200
+    # W/m^2 as a fraction of the DC rating, and none at 1000 W/m^2 and above
+    low_light = {}
+    if loss_low_light_percent is not None:
+        low_light = {'k': 0.2 * loss_low_light_percent / 100, 'cap_adjustment': True}
     p_dc = pvsystem.pvwatts_dc(
         effective_irradiance=effective_irradiance,
         temp_cell=temp_cell,
         pdc0=pdc0 * degradation_factor,
-        gamma_pdc=gamma_pdc) * (100 - loss_percent) / 100
+        gamma_pdc=gamma_pdc,
+        **low_light) * (100 - loss_percent) / 100
+    # the wiring loss is resistive (I^2 R), so as a fraction of the power it
+    # grows with the power, from the given percent at the DC rating
+    if loss_wiring_percent is not None:
+        p_dc = max(0.0, p_dc * (1 - loss_wiring_percent / 100 * p_dc / pdc0))
 
     # the PVWatts inverter's pdc0 is its DC input limit, and its AC limit is
     # that times the nominal efficiency; without an AC rating the inverter is
@@ -620,6 +661,8 @@ def expected_power(*,
     result = {'date': array.date,
               'zone': array.zone,
               'irradiance_source': irradiance_source}
+    if array.bifacial:
+        result['irradiance_source_back'] = SOURCE_POA if rear_reading else sky_source
     if sky is not None:
         result.update({k: sky[k].iloc[0] for k in ('ghi', 'dni', 'dhi')})
     result.update(array.sun_values())
@@ -642,8 +685,12 @@ def expected_power(*,
                    'pdc0': pdc0,
                    'age': age,
                    'degradation_factor': degradation_factor,
-                   'loss_percent': loss_percent,
-                   'p_dc': p_dc,
+                   'loss_percent': loss_percent})
+    if loss_low_light_percent is not None:
+        result['loss_low_light_percent'] = loss_low_light_percent
+    if loss_wiring_percent is not None:
+        result['loss_wiring_percent'] = loss_wiring_percent
+    result.update({'p_dc': p_dc,
                    'pac0': pac0,
                    'p_ac': p_ac,
                    'clipping': p_ac > 0 and p_ac >= pac0,
@@ -785,6 +832,11 @@ def expected_power_parser() -> argparse.ArgumentParser:
       help='POA irradiance, in W/m^2, from a sensor in the array plane unless '
            '--poa-sensor-tilt or --poa-sensor-azimuth is given; a sensor not in the '
            'array plane is used only without --irradiance')
+    a('--poa-back', type=float,
+      help='rear POA irradiance, in W/m^2, from a sensor on the back of the array facing '
+           'the same way as the rear of the modules; used in bifacial mode in place of the '
+           'modelled rear irradiance, and weighted the same way, by --bifaciality, '
+           '--shade-factor and --transmission-factor')
     a('--temp-air', type=float, help='air temperature, in degrees C (default 20)')
     a('--wind-speed', type=float, help='wind speed, in m/s (default 1)')
     a('--temp-module', type=float,
@@ -810,9 +862,22 @@ def expected_power_parser() -> argparse.ArgumentParser:
            '(default no derating)')
     a('--degradation-rate', type=float,
       help='annual degradation of the DC rating, as a fraction, 0 to 0.1 (default 0.005)')
+    # the help is formatted with str.format() as argparse %-formats it, too
     a('--loss-percent', type=float,
-      help='DC losses, in percent, 0 to 100 (default %.2f: the PVWatts defaults less '
-           'availability)' % pvsystem.pvwatts_losses(**DEFAULT_LOSSES))
+      help='DC losses, in percent, 0 to 100 (default {:.2f}: the PVWatts defaults less '
+           'availability, including {:g}%% for wiring; {:.2f} without it, to use with '
+           '--loss-wiring-percent)'.format(
+               pvsystem.pvwatts_losses(**DEFAULT_LOSSES), DEFAULT_LOSSES['wiring'],
+               pvsystem.pvwatts_losses(**dict(DEFAULT_LOSSES, wiring=0))))
+    a('--loss-low-light-percent', type=float,
+      help='low-light loss: how much lower the module efficiency is at 200 W/m^2 than at '
+           '1000 W/m^2, in percent, 0 to 20, like 3 for a datasheet relative efficiency '
+           'of 97%% at 200 W/m^2, for the PVWatts low-light adjustment, which has no effect '
+           'from 1000 W/m^2 (default none: the same efficiency at any irradiance)')
+    a('--loss-wiring-percent', type=float,
+      help='DC wiring loss at the DC rating, in percent, 0 to 20; as resistive losses '
+           'do, it falls in proportion to the power, so 2 is 1%% at half the DC rating '
+           '(default none: any wiring loss is part of --loss-percent)')
     a('--ac-rating', type=float,
       help='inverter AC rating, in W, where the output clips (default --pdc0 times '
            '--inverter-efficiency)')

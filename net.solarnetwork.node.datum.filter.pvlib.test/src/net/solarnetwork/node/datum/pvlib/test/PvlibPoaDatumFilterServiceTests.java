@@ -551,6 +551,8 @@ public class PvlibPoaDatumFilterServiceTests {
 				"acRating", 5000,
 				"inverterEfficiency", 0.96,
 				"lossPercent", 12,
+				"lossLowLightPercent", 3,
+				"lossWiringPercent", 2,
 				"poaSensorTilt", 20,
 				"poaSensorAzimuth", 270));
 		// @formatter:on
@@ -570,7 +572,8 @@ public class PvlibPoaDatumFilterServiceTests {
 			.as("Expected power options not provided")
 			.doesNotContainKeys("--pdc0", "--gamma-pdc", "--racking", "--install-date",
 					"--degradation-rate", "--ac-rating", "--inverter-efficiency", "--loss-percent",
-					"--poa-sensor-tilt", "--poa-sensor-azimuth")
+					"--loss-low-light-percent", "--loss-wiring-percent", "--poa-sensor-tilt",
+					"--poa-sensor-azimuth")
 			;
 		// @formatter:on
 	}

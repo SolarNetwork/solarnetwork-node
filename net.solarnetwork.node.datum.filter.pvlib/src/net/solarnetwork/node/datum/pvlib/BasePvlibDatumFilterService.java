@@ -157,6 +157,9 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	private static final BigDecimal MAX_DEGRADATION_RATE = new BigDecimal("0.1");
 	private static final BigDecimal MAX_LOSS_PERCENT = new BigDecimal(100);
 
+	/** The maximum low-light and wiring loss percent. */
+	private static final BigDecimal MAX_MODELLED_LOSS_PERCENT = new BigDecimal(20);
+
 	private final OptionalService<DatumMetadataService> datumMetadataService;
 	private final OptionalFilterableService<MetadataService> characteristicsMetadataService;
 	private final ObjectMapper objectMapper;
@@ -607,6 +610,11 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 
 			case LossPercent:
 				return rangedDecimalArgumentValue(val, BigDecimal.ZERO, false, MAX_LOSS_PERCENT);
+
+			case LossLowLightPercent:
+			case LossWiringPercent:
+				return rangedDecimalArgumentValue(val, BigDecimal.ZERO, false,
+						MAX_MODELLED_LOSS_PERCENT);
 
 			case InverterEfficiency:
 				return rangedDecimalArgumentValue(val, BigDecimal.ZERO, true, BigDecimal.ONE);

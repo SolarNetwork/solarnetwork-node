@@ -55,9 +55,10 @@ import net.solarnetwork.util.NumberUtils;
  * calculates with the pvlib server's {@code /pv-expected-power} calculation, or
  * with an external OS command when no server URL is configured, and adds the
  * {@link #getPowerResultKey()} result to the datum as the
- * {@link #getPowerPropertyName()} property. It also uses the air temperature,
- * wind speed and module temperature readings the datum has. The array's DC
- * rating is required, from {@link #getPdc0()} or metadata.
+ * {@link #getPowerPropertyName()} property. It also uses the rear POA
+ * irradiance, air temperature, wind speed and module temperature readings the
+ * datum has. The array's DC rating is required, from {@link #getPdc0()} or
+ * metadata.
  * </p>
  *
  * @author matt
@@ -91,6 +92,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	private String poaPropertyName;
 	private BigDecimal poaSensorTilt;
 	private BigDecimal poaSensorAzimuth;
+	private String poaBackPropertyName;
 	private String tempAirPropertyName = DEFAULT_TEMP_AIR_PROPERTY_NAME;
 	private String windSpeedPropertyName = DEFAULT_WIND_SPEED_PROPERTY_NAME;
 	private String tempModulePropertyName;
@@ -102,6 +104,8 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	private BigDecimal acRating;
 	private BigDecimal inverterEfficiency;
 	private BigDecimal lossPercent;
+	private BigDecimal lossLowLightPercent;
+	private BigDecimal lossWiringPercent;
 	private String powerPropertyName = DEFAULT_POWER_PROPERTY_NAME;
 	private String powerResultKey = DEFAULT_POWER_RESULT_KEY;
 
@@ -155,6 +159,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	protected void putReadingOptions(Map<String, String> options, DatumSamplesOperations samples) {
 		putReadingOption(options, CommandOptions.Ghi, samples, ghiPropertyName);
 		putReadingOption(options, CommandOptions.Poa, samples, poaPropertyName);
+		putReadingOption(options, CommandOptions.PoaBack, samples, poaBackPropertyName);
 		putReadingOption(options, CommandOptions.TempAir, samples, tempAirPropertyName);
 		putReadingOption(options, CommandOptions.WindSpeed, samples, windSpeedPropertyName);
 		putReadingOption(options, CommandOptions.TempModule, samples, tempModulePropertyName);
@@ -211,6 +216,8 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 		putCommandArgument(options, CommandOptions.AcRating, acRating);
 		putCommandArgument(options, CommandOptions.InverterEfficiency, inverterEfficiency);
 		putCommandArgument(options, CommandOptions.LossPercent, lossPercent);
+		putCommandArgument(options, CommandOptions.LossLowLightPercent, lossLowLightPercent);
+		putCommandArgument(options, CommandOptions.LossWiringPercent, lossWiringPercent);
 	}
 
 	/**
@@ -279,6 +286,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 		results.add(new BasicTextFieldSettingSpecifier("poaPropertyName", null));
 		results.add(new BasicTextFieldSettingSpecifier("poaSensorTilt", null));
 		results.add(new BasicTextFieldSettingSpecifier("poaSensorAzimuth", null));
+		results.add(new BasicTextFieldSettingSpecifier("poaBackPropertyName", null));
 		results.add(new BasicTextFieldSettingSpecifier("tempAirPropertyName",
 				DEFAULT_TEMP_AIR_PROPERTY_NAME));
 		results.add(new BasicTextFieldSettingSpecifier("windSpeedPropertyName",
@@ -309,6 +317,8 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 		results.add(new BasicTextFieldSettingSpecifier("acRating", null));
 		results.add(new BasicTextFieldSettingSpecifier("inverterEfficiency", null));
 		results.add(new BasicTextFieldSettingSpecifier("lossPercent", null));
+		results.add(new BasicTextFieldSettingSpecifier("lossLowLightPercent", null));
+		results.add(new BasicTextFieldSettingSpecifier("lossWiringPercent", null));
 
 		populateCalculationSettings(results);
 		results.add(new BasicTextFieldSettingSpecifier("powerResultKey", DEFAULT_POWER_RESULT_KEY));
@@ -407,6 +417,31 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 */
 	public final void setPoaSensorAzimuth(BigDecimal poaSensorAzimuth) {
 		this.poaSensorAzimuth = poaSensorAzimuth;
+	}
+
+	/**
+	 * Get the input rear POA irradiance datum stream property name to read.
+	 *
+	 * @return the property name
+	 */
+	public final String getPoaBackPropertyName() {
+		return poaBackPropertyName;
+	}
+
+	/**
+	 * Set the input rear POA irradiance datum stream property name to read.
+	 *
+	 * <p>
+	 * The reading is used for a bifacial array, in place of the modelled rear
+	 * irradiance.
+	 * </p>
+	 *
+	 * @param poaBackPropertyName
+	 *        the property name to set, or {@code null} to model the rear
+	 *        irradiance
+	 */
+	public final void setPoaBackPropertyName(String poaBackPropertyName) {
+		this.poaBackPropertyName = poaBackPropertyName;
 	}
 
 	/**
@@ -663,6 +698,59 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 */
 	public final void setLossPercent(BigDecimal lossPercent) {
 		this.lossPercent = lossPercent;
+	}
+
+	/**
+	 * Get the low-light loss.
+	 *
+	 * @return how much lower the module efficiency is at 200 W/m<sup>2</sup>
+	 *         than at 1000 W/m<sup>2</sup>, in percent, from {@code 0} to
+	 *         {@code 20}, or {@code null} for the same efficiency at any
+	 *         irradiance
+	 */
+	public final BigDecimal getLossLowLightPercent() {
+		return lossLowLightPercent;
+	}
+
+	/**
+	 * Set the low-light loss.
+	 *
+	 * @param lossLowLightPercent
+	 *        how much lower the module efficiency is at 200 W/m<sup>2</sup>
+	 *        than at 1000 W/m<sup>2</sup>, in percent, from {@code 0} to
+	 *        {@code 20}, or {@code null} for the same efficiency at any
+	 *        irradiance
+	 */
+	public final void setLossLowLightPercent(BigDecimal lossLowLightPercent) {
+		this.lossLowLightPercent = lossLowLightPercent;
+	}
+
+	/**
+	 * Get the DC wiring loss.
+	 *
+	 * @return the loss at the DC rating, in percent, from {@code 0} to
+	 *         {@code 20}, or {@code null} for none apart from the total DC
+	 *         losses
+	 */
+	public final BigDecimal getLossWiringPercent() {
+		return lossWiringPercent;
+	}
+
+	/**
+	 * Set the DC wiring loss.
+	 *
+	 * <p>
+	 * As a resistive loss, it falls in proportion to the power below the DC
+	 * rating.
+	 * </p>
+	 *
+	 * @param lossWiringPercent
+	 *        the loss to set at the DC rating, in percent, from {@code 0} to
+	 *        {@code 20}, or {@code null} for none apart from the total DC
+	 *        losses
+	 */
+	public final void setLossWiringPercent(BigDecimal lossWiringPercent) {
+		this.lossWiringPercent = lossWiringPercent;
 	}
 
 	/**

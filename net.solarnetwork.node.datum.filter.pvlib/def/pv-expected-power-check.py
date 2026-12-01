@@ -8,7 +8,7 @@ over it. The pvlib server's own checks are in sn-pvlib-server-check.py.
 1. Cross-checks the expected power against pvlib's own ModelChain, run from the
    same GHI, DNI and DHI (pvlib transposition, physical IAM, SAPM cell
    temperature, PVWatts DC, losses and inverter), for fixed and tracking arrays
-   through a day.
+   through a day, and with PVWatts' low-light adjustment.
 2. Checks that the POA irradiance values match those of ghi-to-poa.py for the
    same options, so the POA and expected power filters agree.
 3. Checks the irradiance inputs, the other options, and the command's output
@@ -29,7 +29,8 @@ import unittest  # noqa: E402
 import pandas as pd  # noqa: E402
 from pvlib.location import Location  # noqa: E402
 from pvlib.modelchain import ModelChain  # noqa: E402
-from pvlib.pvsystem import Array, FixedMount, PVSystem, SingleAxisTrackerMount  # noqa: E402
+from pvlib.pvsystem import (Array, FixedMount, PVSystem, SingleAxisTrackerMount,  # noqa: E402
+                             pvwatts_dc, pvwatts_losses)
 from pvlib.temperature import TEMPERATURE_MODEL_PARAMETERS  # noqa: E402
 
 import sn_pvlib  # noqa: E402
@@ -66,11 +67,15 @@ def clear_sky_ghi(when: str) -> float:
 
 
 def model_chain_ac(when: str, mount, weather: dict, losses: dict, pdc0: float, gamma_pdc: float,
-                   racking: str, inverter_pdc0: float, eta: float, model: str) -> float:
-    """The AC power from pvlib's ModelChain.run_model()."""
+                   racking: str, inverter_pdc0: float, eta: float, model: str, k=None) -> float:
+    """The AC power from pvlib's ModelChain.run_model(), with the PVWatts
+    low-light adjustment, capped at 1000 W/m^2, for a `k`."""
     times = pd.DatetimeIndex([when], tz=SITE['zone'])
+    module_parameters = {'pdc0': pdc0, 'gamma_pdc': gamma_pdc}
+    if k is not None:
+        module_parameters.update(k=k, cap_adjustment=True)
     system = PVSystem(
-        arrays=[Array(mount, module_parameters={'pdc0': pdc0, 'gamma_pdc': gamma_pdc},
+        arrays=[Array(mount, module_parameters=module_parameters,
                       temperature_model_parameters=TEMPERATURE_MODEL_PARAMETERS['sapm'][racking])],
         inverter_parameters={'pdc0': inverter_pdc0, 'eta_inv_nom': eta},
         losses_parameters=losses)
@@ -96,7 +101,8 @@ class ModelChainTests(unittest.TestCase):
          SingleAxisTrackerMount(axis_azimuth=0, backtrack=True, gcr=0.35), 'haydavies'),
     ]
 
-    def check(self, when, ghi, kwargs, mount, model, temp_module=None):
+    def check(self, when, ghi, kwargs, mount, model, temp_module=None,
+              loss_low_light_percent=None, k=None):
         # 12 C air: ModelChain also gives the air temperature to the sun position,
         # where pvlib's default (and so ghi-to-poa.py's) is 12 C
         weather = {'temp_air': 12.0, 'wind_speed': 2.0}
@@ -104,12 +110,13 @@ class ModelChainTests(unittest.TestCase):
             weather['module_temperature'] = temp_module
         mine = sn_pvlib.expected_power(**SITE, date=when, ghi=ghi, pdc0=10000, ac_rating=8000,
                                    gamma_pdc=-0.0035, temp_air=12, wind_speed=2,
-                                   temp_module=temp_module, **kwargs)
+                                   temp_module=temp_module,
+                                   loss_low_light_percent=loss_low_light_percent, **kwargs)
         ref = model_chain_ac(when, mount,
                              {'ghi': mine['ghi'], 'dni': mine['dni'], 'dhi': mine['dhi'],
                               **weather},
                              sn_pvlib.DEFAULT_LOSSES, 10000, -0.0035, sn_pvlib.DEFAULT_RACKING,
-                             8000 / 0.96, 0.96, model)
+                             8000 / 0.96, 0.96, model, k=k)
         self.assertAlmostEqual(mine['p_ac'], ref, delta=max(1e-6 * ref, 1e-6),
                                msg='%s at %s, GHI %s' % (kwargs, when, ghi))
 
@@ -127,6 +134,17 @@ class ModelChainTests(unittest.TestCase):
         for desc, kwargs, mount, model in self.ARRAYS:
             with self.subTest(array=desc):
                 self.check(when, clear_sky_ghi(when), kwargs, mount, model, temp_module=48)
+
+    def test_low_light_loss(self):
+        # pvlib's example: a 5% lower efficiency at 200 W/m^2 is k = 0.01
+        for hour in (7, 9, 12):
+            when = '%sT%02d:15:00' % (DAY, hour)
+            cs = clear_sky_ghi(when)
+            for factor in (0.2, 1.0):
+                for desc, kwargs, mount, model in self.ARRAYS:
+                    with self.subTest(array=desc, when=when, ghi_factor=factor):
+                        self.check(when, cs * factor, kwargs, mount, model,
+                                   loss_low_light_percent=5, k=0.01)
 
 
 class GhiToPoaTests(unittest.TestCase):
@@ -228,11 +246,54 @@ class BehaviourTests(unittest.TestCase):
     def test_bifacial_poa_only_models_rear(self):
         r = self.power(poa=800, bifacial=True, bifaciality=0.7)
         self.assertEqual(r['irradiance_source'], 'poa')
+        self.assertEqual(r['irradiance_source_back'], 'ghi_from_poa')
         self.assertEqual(r['poa_front'], 800)
         self.assertGreater(r['poa_back'], 0)
         self.assertGreater(r['poa_global'], 800)
         self.assertEqual(r['effective_irradiance'], r['poa_global'])
         self.assertIn('ghi', r)
+
+    def test_bifacial_rear_reading(self):
+        # in place of the modelled rear, so without a sky irradiance
+        r = self.power(poa=800, poa_back=120, bifacial=True, bifaciality=0.75,
+                       shade_factor=-0.05, transmission_factor=-0.1)
+        self.assertEqual((r['irradiance_source'], r['irradiance_source_back']), ('poa', 'poa'))
+        self.assertEqual((r['poa_front'], r['poa_back']), (800, 120))
+        self.assertAlmostEqual(r['poa_global'], 800 + 120 * 0.75 * 0.95 * 0.9, delta=1e-9)
+        self.assertEqual(r['effective_irradiance'], r['poa_global'])
+        self.assertNotIn('ghi', r)
+
+    def test_bifacial_rear_reading_with_ghi(self):
+        # the front transposed from the GHI reading, and the rear reading
+        modelled = self.power(ghi=600, bifacial=True)
+        r = self.power(ghi=600, poa_back=150, bifacial=True)
+        self.assertEqual(modelled['irradiance_source_back'], 'ghi')
+        self.assertEqual((r['irradiance_source'], r['irradiance_source_back']), ('ghi', 'poa'))
+        self.assertEqual((r['poa_front'], r['poa_back']), (modelled['poa_front'], 150))
+        weight = 0.8 * (1 - 0.02)
+        self.assertAlmostEqual(r['poa_global'], r['poa_front'] + 150 * weight, delta=1e-9)
+        self.assertAlmostEqual(r['effective_irradiance'] - modelled['effective_irradiance'],
+                               (150 - modelled['poa_back']) * weight, delta=1e-9)
+
+    def test_rear_reading_weighted_as_modelled_rear(self):
+        # a rear reading of the modelled rear irradiance gives the same power,
+        # as it is weighted as infinite sheds weights the modelled one
+        bifacial = {'bifacial': True, 'bifaciality': 0.75, 'shade_factor': -0.05,
+                    'transmission_factor': -0.1}
+        for reading in ({'ghi': 600}, {'poa': 800}, {'poa': 800, 'tracking': True}):
+            with self.subTest(**reading):
+                modelled = self.power(**reading, **bifacial)
+                r = self.power(**reading, poa_back=modelled['poa_back'], **bifacial)
+                self.assertEqual(r['irradiance_source_back'], 'poa')
+                for k in ('poa_global', 'effective_irradiance', 'temp_cell', 'p_dc', 'p_ac'):
+                    self.assertAlmostEqual(r[k], modelled[k],
+                                           delta=1e-9 * max(1, abs(modelled[k])), msg=k)
+
+    def test_rear_reading_only_bifacial(self):
+        r = self.power(ghi=600, poa_back=150)
+        self.assertNotIn('irradiance_source_back', r)
+        self.assertNotIn('poa_back', r)
+        self.assertEqual(r['p_ac'], self.power(ghi=600)['p_ac'])
 
     def test_negative_tilt_faces_other_way(self):
         r = self.power(ghi=600, array_tilt=-15, array_azimuth=270)
@@ -248,6 +309,8 @@ class BehaviourTests(unittest.TestCase):
     def test_negative_reading_is_zero(self):
         r = self.power(poa=-3)
         self.assertEqual((r['poa_global'], r['p_ac']), (0, 0))
+        r = self.power(poa=800, poa_back=-2, bifacial=True)
+        self.assertEqual((r['poa_back'], r['poa_global']), (0, 800))
 
     def test_impossible_ghi_caps_dni(self):
         # far more GHI than the sun can give at 78 degrees zenith
@@ -280,6 +343,50 @@ class BehaviourTests(unittest.TestCase):
         some = self.power(ghi=600, loss_percent=20)
         self.assertAlmostEqual(some['p_dc'], none['p_dc'] * 0.8, delta=1e-9)
         self.assertAlmostEqual(self.power(ghi=600)['loss_percent'], 11.418206895118, delta=1e-9)
+        # the default less its 2% for wiring, as the docs give it
+        self.assertEqual(sn_pvlib.DEFAULT_LOSSES['wiring'], 2)
+        self.assertAlmostEqual(pvwatts_losses(**dict(sn_pvlib.DEFAULT_LOSSES, wiring=0)),
+                               9.6104151991, delta=1e-9)
+
+    def test_low_light_loss(self):
+        for poa in (50, 200, 600, 1000, 1300):
+            with self.subTest(poa=poa):
+                none = self.power(poa=poa)
+                r = self.power(poa=poa, loss_low_light_percent=5)
+                self.assertNotIn('loss_low_light_percent', none)
+                self.assertEqual(r['loss_low_light_percent'], 5)
+                self.assertEqual(r['temp_cell'], none['temp_cell'])
+                # pvlib's example: a 5% lower efficiency at 200 W/m^2 is k = 0.01
+                expected = pvwatts_dc(poa, r['temp_cell'], 6000, -0.004, k=0.01,
+                                      cap_adjustment=True) * (100 - r['loss_percent']) / 100
+                self.assertAlmostEqual(r['p_dc'], expected, delta=1e-9)
+                if poa < 1000:
+                    self.assertLess(r['p_dc'], none['p_dc'])
+                else:
+                    self.assertEqual(r['p_dc'], none['p_dc'])
+        # at 200 W/m^2, 5% of the power at 25 C
+        none = self.power(poa=200)
+        r = self.power(poa=200, loss_low_light_percent=5)
+        self.assertAlmostEqual(none['p_dc'] - r['p_dc'],
+                               0.05 * 200 / 1000 * 6000 * (100 - none['loss_percent']) / 100,
+                               delta=1e-9)
+
+    def test_wiring_loss(self):
+        # 2% at the DC rating, and 1% at half of it, with the module temperature
+        # for a cell at 25 C
+        for poa, temp_module, p_dc in ((1000, 22, 6000 * 0.98), (500, 23.5, 3000 * 0.99)):
+            with self.subTest(poa=poa):
+                r = self.power(poa=poa, temp_module=temp_module, loss_percent=0,
+                               loss_wiring_percent=2)
+                self.assertAlmostEqual(r['temp_cell'], 25, delta=1e-9)
+                self.assertAlmostEqual(r['p_dc'], p_dc, delta=1e-9)
+                self.assertEqual(r['loss_wiring_percent'], 2)
+        # after the other losses
+        none = self.power(ghi=600)
+        r = self.power(ghi=600, loss_wiring_percent=2)
+        self.assertNotIn('loss_wiring_percent', none)
+        self.assertAlmostEqual(r['p_dc'], none['p_dc'] * (1 - 0.02 * none['p_dc'] / 6000),
+                               delta=1e-9)
 
     def test_module_temperature(self):
         r = self.power(ghi=600, temp_module=45)
@@ -301,7 +408,11 @@ class BehaviourTests(unittest.TestCase):
         cases = [{'ghi': 600}, {'poa': 800}, {'poa': 800, 'poa_sensor_azimuth': 270},
                  {'ghi': 600, 'tracking': True, 'backtrack': True},
                  {'ghi': 600, 'bifacial': True}, {'poa': 800, 'tracking': True, 'bifacial': True},
-                 {'ghi': 600, 'temp_module': 40, 'install_date': '2020-01-01'}]
+                 {'ghi': 600, 'temp_module': 40, 'install_date': '2020-01-01'},
+                 {'poa': 800, 'poa_back': 100, 'bifacial': True},
+                 {'ghi': 600, 'poa_back': 100, 'tracking': True, 'bifacial': True},
+                 {'ghi': 150, 'loss_low_light_percent': 3, 'loss_wiring_percent': 2},
+                 {'ghi': 0, 'loss_low_light_percent': 3, 'loss_wiring_percent': 2}]
         for kwargs in cases:
             with self.subTest(**kwargs):
                 with warnings.catch_warnings(record=True) as caught:
@@ -325,6 +436,14 @@ class CommandTests(unittest.TestCase):
         for k in ('temp_air', 'wind_speed', 'temp_cell', 'p_dc', 'clipping'):
             self.assertIn(k, r)
 
+    def test_rear_reading_and_loss_options(self):
+        p = run(SCRIPT, self.ARGS + options(poa=800, poa_back=100, bifacial=True,
+                                            loss_low_light_percent=3, loss_wiring_percent=1.5))
+        self.assertEqual((p.returncode, p.stderr), (0, ''))
+        r = json.loads(p.stdout)
+        self.assertEqual((r['irradiance_source_back'], r['poa_back']), ('poa', 100))
+        self.assertEqual((r['loss_low_light_percent'], r['loss_wiring_percent']), (3, 1.5))
+
     def test_errors(self):
         cases = [
             ([], '--irradiance or --poa is required'),
@@ -341,6 +460,12 @@ class CommandTests(unittest.TestCase):
              '--height: value 0.5 not above lower module edge drop'),
             (['--irradiance', '500', '--bifacial', 'true', '--tracking', 'true',
               '--axis-tilt', '10'], '--axis-tilt: value 10.0 not supported in bifacial mode'),
+            (['--irradiance', '500', '--poa-back', '2500'],
+             "--poa-back: value '2500.0' not a number up to 2000"),
+            (['--irradiance', '500', '--loss-low-light-percent', '21'],
+             "--loss-low-light-percent: value '21.0' not a number between 0 and 20"),
+            (['--irradiance', '500', '--loss-wiring-percent', '-1'],
+             "--loss-wiring-percent: value '-1.0' not a number between 0 and 20"),
         ]
         for args, message in cases:
             with self.subTest(args=args):

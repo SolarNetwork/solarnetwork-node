@@ -178,6 +178,13 @@ public enum CommandOptions {
 	Poa("--poa", null),
 
 	/**
+	 * The rear POA irradiance value of a bifacial array.
+	 *
+	 * @since 1.4
+	 */
+	PoaBack("--poa-back", null),
+
+	/**
 	 * An air temperature value, in degrees Celsius.
 	 *
 	 * @since 1.4
@@ -259,6 +266,23 @@ public enum CommandOptions {
 	 * @since 1.4
 	 */
 	LossPercent("--loss-percent", "lossPercent"),
+
+	/**
+	 * A low-light loss value: how much lower the module efficiency is at 200
+	 * W/m<sup>2</sup> than at 1000 W/m<sup>2</sup>, in percent, from {@code 0}
+	 * to {@code 20}.
+	 *
+	 * @since 1.4
+	 */
+	LossLowLightPercent("--loss-low-light-percent", "lossLowLightPercent"),
+
+	/**
+	 * A DC wiring loss value at the DC rating, in percent, from {@code 0} to
+	 * {@code 20}.
+	 *
+	 * @since 1.4
+	 */
+	LossWiringPercent("--loss-wiring-percent", "lossWiringPercent"),
 
 	/**
 	 * An inverter AC rating value, in watts.
