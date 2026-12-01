@@ -52,9 +52,9 @@ import net.solarnetwork.util.NumberUtils;
  *
  * <p>
  * This filter applies to a datum with a GHI or POA irradiance reading. It
- * calculates with the pvlib server's {@code /pv-expected-power} calculation,
- * or with an external OS command when no server URL is configured, and adds
- * the {@link #getPowerResultKey()} result to the datum as the
+ * calculates with the pvlib server's {@code /pv-expected-power} calculation, or
+ * with an external OS command when no server URL is configured, and adds the
+ * {@link #getPowerResultKey()} result to the datum as the
  * {@link #getPowerPropertyName()} property. It also uses the air temperature,
  * wind speed and module temperature readings the datum has. The array's DC
  * rating is required, from {@link #getPdc0()} or metadata.
@@ -148,8 +148,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 
 	@Override
 	protected boolean hasReadings(DatumSamplesOperations samples) {
-		return (reading(samples, ghiPropertyName) != null
-				|| reading(samples, poaPropertyName) != null);
+		return (reading(samples, ghiPropertyName) != null || reading(samples, poaPropertyName) != null);
 	}
 
 	@Override
@@ -285,8 +284,8 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 		results.add(new BasicTextFieldSettingSpecifier("windSpeedPropertyName",
 				DEFAULT_WIND_SPEED_PROPERTY_NAME));
 		results.add(new BasicTextFieldSettingSpecifier("tempModulePropertyName", null));
-		results.add(new BasicTextFieldSettingSpecifier("powerPropertyName",
-				DEFAULT_POWER_PROPERTY_NAME));
+		results.add(
+				new BasicTextFieldSettingSpecifier("powerPropertyName", DEFAULT_POWER_PROPERTY_NAME));
 
 		populateArraySettings(results);
 
@@ -295,8 +294,8 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 
 		// drop-down menu for rackingName
 		final MessageSource messageSource = getMessageSource();
-		BasicMultiValueSettingSpecifier rackingSpec = new BasicMultiValueSettingSpecifier(
-				"rackingName", DEFAULT_RACKING.getKey());
+		BasicMultiValueSettingSpecifier rackingSpec = new BasicMultiValueSettingSpecifier("rackingName",
+				DEFAULT_RACKING.getKey());
 		Map<String, String> rackingTitles = new LinkedHashMap<>(4);
 		for ( Racking e : Racking.values() ) {
 			rackingTitles.put(e.getKey(), messageSource.getMessage("racking." + e.getKey(), null,
@@ -354,8 +353,8 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 * The POA reading is used for the front side of the array when its sensor
 	 * is in the array plane. A sensor at another orientation, set by
 	 * {@link #setPoaSensorTilt(BigDecimal)} or
-	 * {@link #setPoaSensorAzimuth(BigDecimal)}, is used only when the datum
-	 * has no GHI reading.
+	 * {@link #setPoaSensorAzimuth(BigDecimal)}, is used only when the datum has
+	 * no GHI reading.
 	 * </p>
 	 *
 	 * @param poaPropertyName
@@ -423,8 +422,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 * Set the input air temperature datum stream property name to read.
 	 *
 	 * @param tempAirPropertyName
-	 *        the property name to set, or {@code null} for the command
-	 *        default
+	 *        the property name to set, or {@code null} for the command default
 	 */
 	public final void setTempAirPropertyName(String tempAirPropertyName) {
 		this.tempAirPropertyName = tempAirPropertyName;
@@ -510,8 +508,8 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *
 	 * @param gammaPdc
 	 *        the coefficient to set, as a fraction per degree Celsius, from
-	 *        {@code -0.02} to {@code 0}, for example {@code -0.0035} for
-	 *        -0.35% per degree, or {@code null} for the command default
+	 *        {@code -0.02} to {@code 0}, for example {@code -0.0035} for -0.35%
+	 *        per degree, or {@code null} for the command default
 	 */
 	public final void setGammaPdc(BigDecimal gammaPdc) {
 		this.gammaPdc = gammaPdc;
@@ -597,9 +595,8 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 * Set the DC rating annual degradation rate.
 	 *
 	 * @param degradationRate
-	 *        the rate to set, as a fraction from {@code 0} to {@code 0.1},
-	 *        used with the install date, or {@code null} for the command
-	 *        default
+	 *        the rate to set, as a fraction from {@code 0} to {@code 0.1}, used
+	 *        with the install date, or {@code null} for the command default
 	 */
 	public final void setDegradationRate(BigDecimal degradationRate) {
 		this.degradationRate = degradationRate;
@@ -640,8 +637,8 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 * Set the nominal inverter efficiency.
 	 *
 	 * @param inverterEfficiency
-	 *        the efficiency to set, from {@code 0} (exclusive) to {@code 1},
-	 *        or {@code null} for the command default
+	 *        the efficiency to set, from {@code 0} (exclusive) to {@code 1}, or
+	 *        {@code null} for the command default
 	 */
 	public final void setInverterEfficiency(BigDecimal inverterEfficiency) {
 		this.inverterEfficiency = inverterEfficiency;

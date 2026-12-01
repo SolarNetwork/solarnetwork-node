@@ -231,8 +231,8 @@ public enum CommandOptions {
 	GammaPdc("--gamma-pdc", "gammaPdc"),
 
 	/**
-	 * The racking type, for the cell temperature model; see {@link Racking}
-	 * for supported values.
+	 * The racking type, for the cell temperature model; see {@link Racking} for
+	 * supported values.
 	 *
 	 * @since 1.4
 	 */

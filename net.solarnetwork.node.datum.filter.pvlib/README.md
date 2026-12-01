@@ -394,11 +394,11 @@ but a loopback one. Give `--port` to use another port. Started by systemd socket
 uses the socket systemd passes instead. It exits after 30 minutes without a connection, or the
 number of seconds given with `--idle-timeout` (`0` to never exit). It serves:
 
-| Request                   | Body                                                           | Response                                                                        |
-|:--------------------------|:---------------------------------------------------------------|:--------------------------------------------------------------------------------|
-| `POST /ghi-to-poa`        | A JSON object of the `ghi-to-poa.py` options, without the `--` | The JSON object `ghi-to-poa.py` outputs                                         |
-| `POST /pv-expected-power` | A JSON object of the `pv-expected-power.py` options, likewise  | The JSON object `pv-expected-power.py` outputs                                  |
-| `GET /health`             | None                                                           | The server's Python and library versions, uptime, and request and error counts  |
+| Request                   | Body                                                           | Response                                                                       |
+|:--------------------------|:---------------------------------------------------------------|:-------------------------------------------------------------------------------|
+| `POST /ghi-to-poa`        | A JSON object of the `ghi-to-poa.py` options, without the `--` | The JSON object `ghi-to-poa.py` outputs                                        |
+| `POST /pv-expected-power` | A JSON object of the `pv-expected-power.py` options, likewise  | The JSON object `pv-expected-power.py` outputs                                 |
+| `GET /health`             | None                                                           | The server's Python and library versions, uptime, and request and error counts |
 
 For example, the first `ghi-to-poa.py` command above as a request:
 

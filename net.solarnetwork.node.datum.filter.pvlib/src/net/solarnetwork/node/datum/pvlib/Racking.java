@@ -23,8 +23,8 @@
 package net.solarnetwork.node.datum.pvlib;
 
 /**
- * Enumeration of supported PV module racking types, which choose the
- * parameters of the SAPM cell temperature model.
+ * Enumeration of supported PV module racking types, which choose the parameters
+ * of the SAPM cell temperature model.
  *
  * @author matt
  * @version 1.0

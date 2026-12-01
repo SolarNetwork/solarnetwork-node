@@ -119,10 +119,9 @@ import net.solarnetwork.util.ArrayUtils;
  * </p>
  *
  * <p>
- * The filter creates its client for the server in
- * {@link #serviceDidStartup()}, and again in
- * {@link #configurationChanged(Map)}, so it must be started once it is
- * configured. Until then the server calculations fail, as they do after
+ * The filter creates its client for the server in {@link #serviceDidStartup()},
+ * and again in {@link #configurationChanged(Map)}, so it must be started once
+ * it is configured. Until then the server calculations fail, as they do after
  * {@link #serviceDidShutdown()}.
  * </p>
  *
@@ -131,9 +130,8 @@ import net.solarnetwork.util.ArrayUtils;
  * @version 1.0
  * @since 2.5
  */
-public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
-		implements DatumFilterService, SettingSpecifierProvider, SettingsChangeObserver,
-		ServiceLifecycleObserver {
+public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport implements
+		DatumFilterService, SettingSpecifierProvider, SettingsChangeObserver, ServiceLifecycleObserver {
 
 	/**
 	 * The {@code serverUrl} property default value: the pvlib server the
@@ -324,8 +322,8 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param options
 	 *        the calculation options to add to
 	 * @param samples
-	 *        the datum samples, for which {@link #hasReadings(DatumSamplesOperations)}
-	 *        returned {@code true}
+	 *        the datum samples, for which
+	 *        {@link #hasReadings(DatumSamplesOperations)} returned {@code true}
 	 */
 	protected abstract void putReadingOptions(Map<String, String> options,
 			DatumSamplesOperations samples);
@@ -519,8 +517,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param val
 	 *        the proposed option value; {@code null} is ignored
 	 */
-	protected void putCommandArgument(Map<String, String> cmdArguments, CommandOptions opt,
-			Object val) {
+	protected void putCommandArgument(Map<String, String> cmdArguments, CommandOptions opt, Object val) {
 		if ( val == null ) {
 			return;
 		}
@@ -539,8 +536,8 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * <p>
 	 * Tracker options are validated against the value ranges supported by pvlib
 	 * {@code tracking.singleaxis()}, and bifacial and expected power options
-	 * against the values supported by the command; other options are
-	 * normalized without validation.
+	 * against the values supported by the command; other options are normalized
+	 * without validation.
 	 * </p>
 	 *
 	 * @param opt
@@ -789,8 +786,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 		}
 		try {
 			return HttpRequest.newBuilder(uri).header("Content-Type", "application/json")
-					.header("Accept", "application/json").POST(BodyPublishers.ofByteArray(json))
-					.build();
+					.header("Accept", "application/json").POST(BodyPublishers.ofByteArray(json)).build();
 		} catch ( IllegalArgumentException e ) {
 			// such as a URL without a host
 			throw new MalformedURLException(e.getMessage());
@@ -823,8 +819,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 		try {
 			// wait for all of the response: a request timeout would end once the
 			// response headers are received
-			return (timeout > 0 ? f.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)
-					: f.get());
+			return (timeout > 0 ? f.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS) : f.get());
 		} catch ( TimeoutException e ) {
 			f.cancel(true);
 			throw new HttpTimeoutException(String.format("no response within %ds", timeout));
@@ -921,8 +916,8 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 				throw new RuntimeException(
 						String.format("%s command [%s] error: %s", calculationName, cmdName, errMsg));
 			} else if ( json == null ) {
-				throw new RuntimeException(String.format("%s command [%s] produced no output",
-						calculationName, cmdName));
+				throw new RuntimeException(
+						String.format("%s command [%s] produced no output", calculationName, cmdName));
 			}
 
 			return objectMapper.readValue(json, STRING_MAP_TYPE);
@@ -932,8 +927,8 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 		} catch ( InterruptedException e ) {
 			pr.destroyForcibly();
 			Thread.currentThread().interrupt();
-			throw new RuntimeException(String.format("Interrupted waiting for %s command [%s]",
-					calculationName, cmdName));
+			throw new RuntimeException(
+					String.format("Interrupted waiting for %s command [%s]", calculationName, cmdName));
 		} catch ( ExecutionException e ) {
 			throw new RuntimeException(e.getCause());
 		}

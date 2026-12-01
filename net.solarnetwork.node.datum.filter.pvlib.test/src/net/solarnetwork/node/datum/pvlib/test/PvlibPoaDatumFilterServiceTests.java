@@ -657,8 +657,7 @@ public class PvlibPoaDatumFilterServiceTests {
 		// THEN
 		final List<KeyedSettingSpecifier<?>> keyed = settings.stream()
 				.filter(KeyedSettingSpecifier.class::isInstance)
-				.<KeyedSettingSpecifier<?>> map(s -> (KeyedSettingSpecifier<?>) s)
-				.toList();
+				.<KeyedSettingSpecifier<?>> map(s -> (KeyedSettingSpecifier<?>) s).toList();
 		// @formatter:off
 		and.then(keyed)
 			.as("Every setting has a title")

@@ -173,10 +173,10 @@ public class PvlibPoaDatumFilterServiceServerTests extends AbstractHttpServerTes
 	 * time, and can drop requests or stall its responses.
 	 *
 	 * <p>
-	 * A dropped request is read, then its connection closed without a
-	 * response. This is what the filter sees when the pvlib server closes a
-	 * kept-alive connection, which has waited too long for its next request,
-	 * as that request arrives.
+	 * A dropped request is read, then its connection closed without a response.
+	 * This is what the filter sees when the pvlib server closes a kept-alive
+	 * connection, which has waited too long for its next request, as that
+	 * request arrives.
 	 * </p>
 	 */
 	private static class SocketPvlibServer implements AutoCloseable {

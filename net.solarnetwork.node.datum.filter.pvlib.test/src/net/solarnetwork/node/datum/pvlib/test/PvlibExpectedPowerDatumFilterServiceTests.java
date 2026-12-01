@@ -92,8 +92,8 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 
 	/** The expected power options that have metadata keys. */
 	private static final String[] EXPECTED_POWER_VALUE_OPTIONS = new String[] { "--poa-sensor-tilt",
-			"--poa-sensor-azimuth", "--gamma-pdc", "--install-date", "--degradation-rate",
-			"--ac-rating", "--inverter-efficiency", "--loss-percent" };
+			"--poa-sensor-azimuth", "--gamma-pdc", "--install-date", "--degradation-rate", "--ac-rating",
+			"--inverter-efficiency", "--loss-percent" };
 
 	/**
 	 * Test filter that captures the command instead of running it.
@@ -104,8 +104,8 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 		private final List<List<String>> commands = new ArrayList<>(2);
 		private Map<String, ?> result = Map.of("p_ac", 3729, "p_dc", 3876);
 
-		private TestPvlibExpectedPowerDatumFilterService(InstantSource clock,
-				ObjectMapper objectMapper, OptionalService<DatumMetadataService> datumMetadataService,
+		private TestPvlibExpectedPowerDatumFilterService(InstantSource clock, ObjectMapper objectMapper,
+				OptionalService<DatumMetadataService> datumMetadataService,
 				OptionalFilterableService<MetadataService> characteristicsMetadataService) {
 			super(clock, objectMapper, datumMetadataService, characteristicsMetadataService);
 		}
