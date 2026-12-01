@@ -20,6 +20,9 @@ The general idea on how to use this filter can be used can be outlined like this
    configure them in datum, node, or user metadata. See the
    [Metadata Parameters](#metadata-parameters) section for more details.
 
+The filter calculates with the pvlib server that the `sn-pvlib` package, version 1.4 or later,
+runs on the node. See the [Server URL](#server-url) section for more details.
+
 <img alt="pvlib POA Irradiance Calculator filter settings" src="docs/solarnode-pvlib-poa-filter-settings@2x.png" width="950">
 
 # Settings
@@ -61,10 +64,11 @@ Each filter configuration contains the following overall settings:
 | Shade Factor            | The fractional rear-side irradiance loss from shading by the mounting structure, from `-1` to `0`, used when **Bifacial** is enabled. Defaults to `-0.02`.                                                                                                                                                          |
 | Transmission Factor     | The fractional rear-side irradiance loss from module features such as the junction box, from `-1` to `0`, used when **Bifacial** is enabled. Defaults to `0`.                                                                                                                                                       |
 | Transposition Model     | The transposition model name to use. See [pvlib][pvlib-transpose] for more info.                                                                                                                                                                                                                                    |
-| Command                 | The external command to run, where the parameters and GHI irradiance will be passed as arguments and the calculated POA irradiance is returned. See [Command](#command) below.                                                                                                                                      |
-| Command Timeout         | The maximum number of seconds to wait for the **Command** to finish, after which it is stopped. Set to `0` to wait forever.                                                                                                                                                                                         |
-| POA Result Key          | The command result key to extract for the calculated POA irradiance value. When **Bifacial** is enabled, `poa_global` includes the weighted rear-side irradiance; use `poa_front` for the front-side value, for example to compare with a POA sensor.                                                               |
-| Expressions             | A list of expression configurations that are evaluated to derive datum property values from the **Command** output. See [Expressions](#expressions) below.                                                                                                                                                          |
+| Server URL              | The URL of the pvlib server to calculate with, by default `http://127.0.0.1:8099`, the server the `sn-pvlib` package runs on the node. Leave empty to run the **Command** instead. See [Server URL](#server-url) below.                                                                                             |
+| Command                 | The external command to run when the **Server URL** is empty, where the parameters and GHI irradiance will be passed as arguments and the calculated POA irradiance is returned. See [Command](#command) below.                                                                                                     |
+| Timeout                 | The maximum number of seconds to wait for the **Server URL** to connect and respond, or for the **Command** to finish, after which the request or command is stopped. Set to `0` to wait forever.                                                                                                                   |
+| POA Result Key          | The result key to extract for the calculated POA irradiance value. When **Bifacial** is enabled, `poa_global` includes the weighted rear-side irradiance; use `poa_front` for the front-side value, for example to compare with a POA sensor.                                                                       |
+| Expressions             | A list of expression configurations that are evaluated to derive datum property values from the calculation result. See [Expressions](#expressions) below.                                                                                                                                                          |
 
 # Metadata Parameters
 
@@ -145,13 +149,13 @@ The supported metadata parameters are:
 # Expressions
 
 Any number of [expressions][expr] can be configured on the **Expression** list. Expressions can
-reference datum properties as usually, and additionally any properties returned by the configured
-[command](#command). For example, the [def/ghi-to-poa.py](./def/ghi-to-poa.py) script returns
-many properties, like these:
+reference datum properties as usually, and additionally any properties returned by the
+calculation, from the [pvlib server](#server-url) or the [command](#command). For example, the
+server and the [def/ghi-to-poa.py](./def/ghi-to-poa.py) script return many properties, like these:
 
 ```json
 {
-	"date": "2024-11-18T10:24:47",
+	"date": "2024-11-18T10:24:47+13:00",
 	"zone": "Pacific/Auckland",
 	"ghi": 805.0,
 	"dni": 844.5952562517782,
@@ -178,11 +182,27 @@ could round the `poa_global` value to at most 3 digits with:
 roundDown(poa_global, 3)
 ```
 
+# Server URL
+
+The filter calculates the POA irradiance with the pvlib server at the **Server URL**. By default
+that is `http://127.0.0.1:8099`, the server the `sn-pvlib` package, version 1.4 or later, runs on
+the node. The server keeps pvlib loaded between calculations, so a calculation takes far less time
+than running the **Command**, which starts Python and loads pvlib every time. The filter posts the
+[command options](#command) to the server's `/ghi-to-poa` path, as a JSON object of the option
+names without their `--` (see [pvlib server](#pvlib-server) in the developer notes).
+
+If the server cannot be reached, does not respond within the **Timeout**, or returns an error, the
+filter logs the error and leaves the datum unchanged. It does not run the **Command** instead.
+
+Leave the **Server URL** empty to run the **Command** for each datum instead.
+
 # Command
 
-The **Command** setting is the system-specific path to the command to run, where the parameters and GHI irradiance will be passed as arguments and the calculated POA irradiance is returned. The
-command must accept the options shown below, and is expected to output a JSON object. The
-[def/ghi-to-poa.py](./def/ghi-to-poa.py) script is an example of such a command.
+The **Command** setting is the system-specific path to the command to run when the
+**Server URL** is empty, where the parameters and GHI irradiance will be passed as arguments and
+the calculated POA irradiance is returned. The command must accept the options shown below, and is
+expected to output a JSON object. The [def/ghi-to-poa.py](./def/ghi-to-poa.py) script is an
+example of such a command.
 
 | Command Option          | Description                                                                                                                                                                                   |
 |:------------------------|:----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -194,7 +214,7 @@ command must accept the options shown below, and is expected to output a JSON ob
 | `--array-azimuth`       | PV array angle value, in degrees clockwise from north                                                                                                                                         |
 | `--min-cos-zenith`      | Minimum value of `cos(zenith)` to allow when calculating global clearness index                                                                                                               |
 | `--max-zenith`          | Maximum zenith value to allow in DNI calculation                                                                                                                                              |
-| `--date`                | Local timestamp, in `YYYY-MM-DDTHH:mm:ss` format                                                                                                                                              |
+| `--date`                | Local timestamp in the **Time Zone**, with its UTC offset, in ISO 8601 format, for example `2026-04-05T02:30+12:00`                                                                           |
 | `--irradiance`          | The GHI irradiance to calculate the POA irradiance value for                                                                                                                                  |
 | `--transpose`           | The optional transposition model name to use, for example `haydavies`                                                                                                                         |
 | `--tracking`            | `true` to model a single-axis tracker, in which case `--array-tilt` and `--array-azimuth` are ignored; defaults to `false`                                                                    |
@@ -351,8 +371,9 @@ It checks that:
 ## pvlib server
 
 The [def/sn-pvlib-server.py](./def/sn-pvlib-server.py) script is a local HTTP server for the
-calculations of both scripts. Starting Python and importing pvlib takes most of a script's time, and
-the server does that only once. Start it in the virtual environment:
+calculations of both scripts, which the filter calls at its **Server URL**. Starting Python and
+importing pvlib takes most of a script's time, and the server does that only once. Start it in the
+virtual environment:
 
 ```sh
 python def/sn-pvlib-server.py

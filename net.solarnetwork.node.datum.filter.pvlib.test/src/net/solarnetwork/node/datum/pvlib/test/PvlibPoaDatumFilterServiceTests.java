@@ -55,10 +55,11 @@ import net.solarnetwork.service.OptionalService.OptionalFilterableService;
 import net.solarnetwork.service.StaticOptionalService;
 
 /**
- * Test cases for the {@link PvlibPoaDatumFilterService} class.
+ * Test cases for the {@link PvlibPoaDatumFilterService} class, running its
+ * command.
  *
  * @author elijah
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 public class PvlibPoaDatumFilterServiceTests {
@@ -110,6 +111,8 @@ public class PvlibPoaDatumFilterServiceTests {
 		service.setLat(new BigDecimal("-36.8485"));
 		service.setLon(new BigDecimal("174.7633"));
 		service.setTimeZoneId("Pacific/Auckland");
+		// no server, so the filter runs the command
+		service.setServerUrl(null);
 	}
 
 	@After
@@ -192,11 +195,34 @@ public class PvlibPoaDatumFilterServiceTests {
 					entry("--array-azimuth", "0"),
 					entry("--transpose", "haydavies"),
 					entry("--irradiance", "800"),
-					entry("--date", "2026-01-15T14:00"))
+					entry("--date", "2026-01-15T14:00+13:00"))
 			.as("Bifacial mode not provided when not configured")
 			.doesNotContainKey(BIFACIAL_OPTION)
 			.as("Bifacial options not provided when not configured")
 			.doesNotContainKeys(BIFACIAL_VALUE_OPTIONS)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void date_repeatedLocalTime_distinctOffsets() {
+		// GIVEN
+		// daylight saving time ends at 03:00 on 5 April 2026 in Auckland, so 02:30 happens twice
+		final SimpleDatum daylight = SimpleDatum.nodeDatum(SOURCE_ID,
+				Instant.parse("2026-04-04T13:30:00Z"), createTestDatum().getSamples());
+		final SimpleDatum standard = SimpleDatum.nodeDatum(SOURCE_ID,
+				Instant.parse("2026-04-04T14:30:00Z"), createTestDatum().getSamples());
+
+		// WHEN
+		service.filter(daylight, daylight.getSamples(), emptyMap());
+		service.filter(standard, standard.getSamples(), emptyMap());
+
+		// THEN
+		// @formatter:off
+		and.then(service.commands)
+			.as("Each repeated local time passed with its own UTC offset")
+			.extracting(cmd -> cmd.get(cmd.indexOf("--date") + 1))
+			.containsExactly("2026-04-05T02:30+13:00", "2026-04-05T02:30+12:00")
 			;
 		// @formatter:on
 	}

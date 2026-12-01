@@ -102,7 +102,7 @@
 	</service>
 	
 	<osgix:managed-service-factory factory-pid="net.solarnetwork.node.datum.filter.pvlib.poa" 
-			autowire-on-update="true">
+			autowire-on-update="true" update-method="configurationChanged">
 		<osgix:interfaces>
 			<beans:value>net.solarnetwork.service.DatumFilterService</beans:value>
 			<beans:value>net.solarnetwork.settings.SettingSpecifierProvider</beans:value>
@@ -116,7 +116,8 @@
 				</beans:array>
 			</beans:entry>
 		</osgix:service-properties>
-		<bean class="net.solarnetwork.node.datum.pvlib.PvlibPoaDatumFilterService">
+		<bean class="net.solarnetwork.node.datum.pvlib.PvlibPoaDatumFilterService"
+				init-method="serviceDidStartup" destroy-method="serviceDidShutdown">
 			<argument ref="objectMapper"/>
 			<argument ref="datumMetadataService"/>
 			<argument>
