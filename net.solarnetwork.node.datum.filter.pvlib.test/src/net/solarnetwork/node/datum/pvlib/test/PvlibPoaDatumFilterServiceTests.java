@@ -38,14 +38,18 @@ import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.springframework.context.support.ResourceBundleMessageSource;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import net.solarnetwork.common.expr.spel.SpelExpressionService;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.DatumSamplesOperations;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
+import net.solarnetwork.node.datum.pvlib.BasePvlibDatumFilterService;
 import net.solarnetwork.node.datum.pvlib.PvlibPoaDatumFilterService;
 import net.solarnetwork.node.domain.datum.SimpleDatum;
 import net.solarnetwork.node.service.DatumMetadataService;
@@ -53,6 +57,11 @@ import net.solarnetwork.node.service.MetadataService;
 import net.solarnetwork.service.OptionalService;
 import net.solarnetwork.service.OptionalService.OptionalFilterableService;
 import net.solarnetwork.service.StaticOptionalService;
+import net.solarnetwork.service.StaticOptionalServiceCollection;
+import net.solarnetwork.settings.GroupSettingSpecifier;
+import net.solarnetwork.settings.KeyedSettingSpecifier;
+import net.solarnetwork.settings.MultiValueSettingSpecifier;
+import net.solarnetwork.settings.SettingSpecifier;
 
 /**
  * Test cases for the {@link PvlibPoaDatumFilterService} class, running its
@@ -625,6 +634,53 @@ public class PvlibPoaDatumFilterServiceTests {
 			.as("POA front result extracted")
 			.returns(new BigDecimal("934.1"),
 					from(s -> s.getSampleBigDecimal(Instantaneous, DEFAULT_POA_PROPERTY_NAME)))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void settings() {
+		// GIVEN
+		final ResourceBundleMessageSource messageSource = new ResourceBundleMessageSource();
+		messageSource.setBasenames(PvlibPoaDatumFilterService.class.getName(),
+				BasePvlibDatumFilterService.class.getName(),
+				"net.solarnetwork.node.service.support.ExpressionConfig",
+				"net.solarnetwork.node.service.support.BaseDatumFilterSupport",
+				"net.solarnetwork.service.support.BasicIdentifiable");
+		service.setMessageSource(messageSource);
+		service.setExpressionServices(
+				new StaticOptionalServiceCollection<>(List.of(new SpelExpressionService())));
+
+		// WHEN
+		final List<SettingSpecifier> settings = service.getSettingSpecifiers();
+
+		// THEN
+		final List<KeyedSettingSpecifier<?>> keyed = settings.stream()
+				.filter(KeyedSettingSpecifier.class::isInstance)
+				.<KeyedSettingSpecifier<?>> map(s -> (KeyedSettingSpecifier<?>) s)
+				.toList();
+		// @formatter:off
+		and.then(keyed)
+			.as("Every setting has a title")
+			.allSatisfy(s -> and.then(messageSource.getMessage(s.getKey() + ".key", null, null,
+					Locale.ENGLISH)).as("Title of %s", s.getKey()).isNotBlank())
+			;
+		and.then(settings)
+			.as("Every list setting has a title")
+			.filteredOn(GroupSettingSpecifier.class::isInstance)
+			.extracting(s -> ((GroupSettingSpecifier) s).getKey())
+			.filteredOn(k -> k != null)
+			.contains("expressionConfigs")
+			.allSatisfy(k -> and.then(messageSource.getMessage(k + ".key", null, null,
+					Locale.ENGLISH)).as("Title of %s", k).isNotBlank())
+			;
+		and.then(keyed)
+			.as("Transposition model menu has each model, with its title")
+			.filteredOn(MultiValueSettingSpecifier.class::isInstance)
+			.filteredOn(s -> "transpositionModelName".equals(s.getKey()))
+			.singleElement()
+			.extracting(s -> ((MultiValueSettingSpecifier) s).getValueTitles())
+			.isEqualTo(Map.of("haydavies", "Hay & Davies", "perez-driesse", "Perez-Driesse"))
 			;
 		// @formatter:on
 	}

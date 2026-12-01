@@ -59,6 +59,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import net.solarnetwork.codec.JsonUtils;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.DatumSamplesOperations;
+import net.solarnetwork.node.datum.pvlib.BasePvlibDatumFilterService;
 import net.solarnetwork.node.datum.pvlib.PvlibPoaDatumFilterService;
 import net.solarnetwork.node.domain.datum.SimpleDatum;
 import net.solarnetwork.node.service.DatumMetadataService;
@@ -302,6 +303,7 @@ public class PvlibPoaDatumFilterServiceServerTests extends AbstractHttpServerTes
 				new StaticOptionalService<>(mock(MetadataService.class)));
 		final ResourceBundleMessageSource messageSource = new ResourceBundleMessageSource();
 		messageSource.setBasenames(PvlibPoaDatumFilterService.class.getName(),
+				BasePvlibDatumFilterService.class.getName(),
 				"net.solarnetwork.node.service.support.BaseDatumFilterSupport");
 		filter.setMessageSource(messageSource);
 

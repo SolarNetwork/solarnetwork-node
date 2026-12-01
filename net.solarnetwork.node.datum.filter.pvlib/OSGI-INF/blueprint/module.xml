@@ -78,6 +78,7 @@
 		<property name="basenames">
 			<array>
 				<value>net.solarnetwork.node.datum.pvlib.PvlibPoaDatumFilterService</value>
+				<value>net.solarnetwork.node.datum.pvlib.BasePvlibDatumFilterService</value>
 				<value>net.solarnetwork.node.service.support.ExpressionConfig</value>
 				<value>net.solarnetwork.node.service.support.BaseDatumFilterSupport</value>
 				<value>net.solarnetwork.service.support.BasicIdentifiable</value>
@@ -145,6 +146,7 @@
 		<property name="basenames">
 			<array>
 				<value>net.solarnetwork.node.datum.pvlib.PvlibExpectedPowerDatumFilterService</value>
+				<value>net.solarnetwork.node.datum.pvlib.BasePvlibDatumFilterService</value>
 				<value>net.solarnetwork.node.service.support.ExpressionConfig</value>
 				<value>net.solarnetwork.node.service.support.BaseDatumFilterSupport</value>
 				<value>net.solarnetwork.service.support.BasicIdentifiable</value>

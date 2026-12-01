@@ -55,6 +55,7 @@ import net.solarnetwork.common.expr.spel.SpelExpressionService;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.DatumSamplesOperations;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
+import net.solarnetwork.node.datum.pvlib.BasePvlibDatumFilterService;
 import net.solarnetwork.node.datum.pvlib.PvlibExpectedPowerDatumFilterService;
 import net.solarnetwork.node.datum.pvlib.Racking;
 import net.solarnetwork.node.domain.datum.SimpleDatum;
@@ -995,6 +996,7 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 		// GIVEN
 		final ResourceBundleMessageSource messageSource = new ResourceBundleMessageSource();
 		messageSource.setBasenames(PvlibExpectedPowerDatumFilterService.class.getName(),
+				BasePvlibDatumFilterService.class.getName(),
 				"net.solarnetwork.node.service.support.BaseDatumFilterSupport",
 				"net.solarnetwork.service.support.BasicIdentifiable");
 		service.setMessageSource(messageSource);
