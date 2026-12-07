@@ -652,8 +652,9 @@ def expected_power(*,
         p_dc = max(0.0, p_dc * (1 - loss_wiring_percent / 100 * p_dc / pdc0))
 
     # the PVWatts inverter's pdc0 is its DC input limit, and its AC limit is
-    # that times the nominal efficiency; without an AC rating the inverter is
-    # sized to the array's DC nameplate rating
+    # that times the nominal efficiency, which falls at low power along a fixed
+    # curve; without an AC rating the inverter is sized to the array's DC
+    # nameplate rating
     inverter_pdc0 = pdc0 if ac_rating is None else ac_rating / inverter_efficiency
     pac0 = inverter_efficiency * inverter_pdc0
     p_ac = float(inverter.pvwatts(pdc=p_dc, pdc0=inverter_pdc0, eta_inv_nom=inverter_efficiency))
@@ -882,7 +883,10 @@ def expected_power_parser() -> argparse.ArgumentParser:
       help='inverter AC rating, in W, where the output clips (default --pdc0 times '
            '--inverter-efficiency)')
     a('--inverter-efficiency', type=float,
-      help='nominal inverter efficiency, 0 exclusive to 1 (default 0.96)')
+      help='inverter efficiency at its full rating, 0 exclusive to 1, like the CEC weighted '
+           'efficiency, or the average of the maximum and European efficiencies; it falls '
+           'at low power along the PVWatts curve, which takes the inverter size from '
+           '--ac-rating, or --pdc0 without it (default 0.96)')
     return p
 
 
