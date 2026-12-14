@@ -11,7 +11,10 @@ over it. The pvlib server's own checks are in sn-pvlib-server-check.py.
    through a day, and with PVWatts' low-light adjustment.
 2. Checks that the POA irradiance values match those of ghi-to-poa.py for the
    same options, so the POA and expected power filters agree.
-3. Checks the irradiance inputs, the other options, and the command's output
+3. Cross-checks the AC power with an inverter efficiency curve against pvlib's
+   Sandia model of the inverter in its CEC library that the curve is taken
+   from, and checks the curve's fit and errors.
+4. Checks the irradiance inputs, the other options, and the command's output
    and errors.
 """
 
@@ -19,6 +22,7 @@ import warnings
 
 warnings.simplefilter('ignore')
 
+import argparse  # noqa: E402
 import json  # noqa: E402
 import math  # noqa: E402
 import os  # noqa: E402
@@ -27,10 +31,11 @@ import sys  # noqa: E402
 import unittest  # noqa: E402
 
 import pandas as pd  # noqa: E402
+from pvlib import inverter  # noqa: E402
 from pvlib.location import Location  # noqa: E402
 from pvlib.modelchain import ModelChain  # noqa: E402
 from pvlib.pvsystem import (Array, FixedMount, PVSystem, SingleAxisTrackerMount,  # noqa: E402
-                             pvwatts_dc, pvwatts_losses)
+                             pvwatts_dc, pvwatts_losses, retrieve_sam)
 from pvlib.temperature import TEMPERATURE_MODEL_PARAMETERS  # noqa: E402
 
 import sn_pvlib  # noqa: E402
@@ -43,6 +48,9 @@ LIBRARY = os.path.abspath(sn_pvlib.__file__)
 SITE = {'latitude': -36.8509, 'longitude': 174.7645, 'altitude': 10, 'zone': 'Pacific/Auckland'}
 LOCATION = Location(SITE['latitude'], SITE['longitude'], tz=SITE['zone'], altitude=SITE['altitude'])
 DAY = '2026-11-19'
+
+# an inverter efficiency curve as a datasheet gives it
+CURVE = '10=96.2, 20=97.6, 30=97.9, 50=98.1, 75=98.0, 100=97.8'
 
 # expected_power() argument names that differ from their option names
 OPTION_NAMES = {'ghi': '--irradiance', 'transposition_model': '--transpose'}
@@ -177,6 +185,135 @@ class GhiToPoaTests(unittest.TestCase):
                     for k in keys:
                         self.assertAlmostEqual(mine[k], expected[k],
                                                delta=1e-9 * max(1, abs(expected[k])), msg=k)
+
+
+class InverterCurveTests(unittest.TestCase):
+    """An inverter efficiency curve, with pvlib's Sandia model fitted to it."""
+
+    WHEN = DAY + 'T12:00:00'
+    # an inverter in pvlib's CEC library, and the loads of the CEC efficiency
+    # test, in percent of the AC rating
+    INVERTER = 'SMA_America__SB5_0_1SP_US_40__240V_'
+    LOADS = (10, 20, 30, 50, 75, 100)
+
+    def power(self, **kwargs):
+        args = {**SITE, 'date': self.WHEN, 'pdc0': 6000, 'array_tilt': 20, 'temp_air': 17}
+        args.update(kwargs)
+        return sn_pvlib.expected_power(**args)
+
+    def test_reproduces_sandia_inverter(self):
+        # the efficiency curve of the inverter's Sandia model at its nominal DC
+        # voltage, where the model is a quadratic in the DC power, as the fit
+        # is, so the fit gives the model back
+        inv = retrieve_sam('cecinverter')[self.INVERTER]
+        paco, pdco, pso, c0 = (float(inv[k]) for k in ('Paco', 'Pdco', 'Pso', 'C0'))
+        slope = paco / (pdco - pso) - c0 * (pdco - pso)
+        curve = []
+        for load in self.LOADS:
+            p_ac = load / 100 * paco
+            # the DC input for it, where c0 y^2 + slope y = p_ac, y = p_dc - Pso
+            p_dc = pso + 2 * p_ac / (slope + math.sqrt(slope ** 2 + 4 * c0 * p_ac))
+            curve.append((load, 100 * p_ac / p_dc))
+        for ghi in (30, 100, 300, 600, 900, 1100):
+            with self.subTest(ghi=ghi):
+                r = self.power(ghi=ghi, ac_rating=paco, inverter_efficiency_curve=curve)
+                self.assertGreater(r['p_dc'], pso)
+                self.assertAlmostEqual(r['p_ac'],
+                                       float(inverter.sandia(inv['Vdco'], r['p_dc'], inv)),
+                                       delta=1e-6 * paco)
+        # without an AC rating, the inverter's DC input at full output is the
+        # array's DC rating
+        r = self.power(ghi=600, inverter_efficiency_curve=curve)
+        self.assertAlmostEqual(r['pac0'], 6000 * paco / pdco, delta=1e-6)
+
+    def test_fits_datasheet_points(self):
+        curve = sn_pvlib.efficiency_curve(CURVE)
+        params = sn_pvlib.inverter_curve_parameters(curve, 6000, 5000)
+        self.assertEqual([params[k] for k in ('Paco', 'C1', 'C2', 'C3', 'Pnt')], [5000, 0, 0, 0, 0])
+        self.assertGreater(params['Pso'], 0)
+        self.assertGreater(params['Pdco'], 5000)
+        # a quadratic through six points: within 0.05 points of each efficiency
+        for load, efficiency in curve:
+            with self.subTest(load=load):
+                p_dc = load / 100 * 5000 / (efficiency / 100)
+                fitted = 100 * float(inverter.sandia(params['Vdco'], p_dc, params)) / p_dc
+                self.assertAlmostEqual(fitted, efficiency, delta=0.05)
+
+    def test_flat_curve(self):
+        r = self.power(ghi=600, inverter_efficiency_curve=[(10, 97), (50, 97), (100, 97)])
+        self.assertAlmostEqual(r['p_ac'], 0.97 * r['p_dc'], delta=1e-6)
+        self.assertAlmostEqual(r['pac0'], 0.97 * 6000, delta=1e-6)
+
+    def test_falling_curve_starts_at_zero(self):
+        # a quadratic through these points has AC output with no DC input, so
+        # it is fitted through 0 instead
+        params = sn_pvlib.inverter_curve_parameters([(10, 98), (50, 97), (100, 96)], 6000, 5000)
+        self.assertEqual(params['Pso'], 0)
+        efficiencies = [float(inverter.sandia(params['Vdco'], p_dc, params)) / p_dc
+                        for p_dc in (10, 500, 2500, 5000)]
+        self.assertEqual(efficiencies, sorted(efficiencies, reverse=True))
+        self.assertTrue(0.98 < efficiencies[0] < 0.99, efficiencies)
+
+    def test_clipping(self):
+        curve = sn_pvlib.efficiency_curve(CURVE)
+        r = self.power(ghi=900, ac_rating=3000, inverter_efficiency_curve=curve)
+        self.assertEqual((r['pac0'], r['p_ac'], r['clipping']), (3000, 3000, True))
+        r = self.power(ghi=600, inverter_efficiency_curve=curve)
+        self.assertFalse(r['clipping'])
+
+    def test_holds_ac_rating_past_peak(self):
+        # this curve's quadratic falls below the AC rating again from about
+        # twice its DC input at full output, where the inverter holds its AC
+        # rating
+        curve = sn_pvlib.efficiency_curve('20=75, 40=95, 60=99, 100=88')
+        params = sn_pvlib.inverter_curve_parameters(curve, 15000, 5000)
+        r = self.power(ghi=1000, pdc0=15000, ac_rating=5000, inverter_efficiency_curve=curve)
+        self.assertLess(float(inverter.sandia(params['Vdco'], r['p_dc'], params)), 5000)
+        self.assertEqual((r['p_ac'], r['clipping']), (5000, True))
+
+    def test_below_start_is_zero(self):
+        # not the Sandia model's -Pnt, which is -0.0 here
+        curve = sn_pvlib.efficiency_curve(CURVE)
+        night = self.power(date=DAY + 'T23:00:00', ghi=0, inverter_efficiency_curve=curve)
+        low = self.power(ghi=1, inverter_efficiency_curve=curve)
+        self.assertLess(low['p_dc'], sn_pvlib.inverter_curve_parameters(curve, 6000)['Pso'])
+        for r in (night, low):
+            self.assertEqual((r['p_ac'], math.copysign(1, r['p_ac']), r['clipping']),
+                             (0, 1, False))
+
+    def test_parses_map_list(self):
+        self.assertEqual(sn_pvlib.efficiency_curve(' 10 = 96.2 ,20=97.6,, 100=97.8, '),
+                         [(10, 96.2), (20, 97.6), (100, 97.8)])
+        for s in ('10=96.2,20', '10=96.2,x=97', '10=96.2;20=97.6', '10=96=97'):
+            with self.subTest(s=s):
+                with self.assertRaises(argparse.ArgumentTypeError):
+                    sn_pvlib.efficiency_curve(s)
+
+    def test_errors(self):
+        cases = [
+            ([(10, 96), (100, 97)], 'at least 3 load=efficiency pairs are required'),
+            ([(0, 90), (50, 97), (100, 97)],
+             "load '0' not a number between 0 (exclusive) and 100"),
+            ([(10, 96), (50, 97), (110, 97)], "load '110' not a number"),
+            # fractions, not percentages
+            ([(0.1, 0.96), (0.5, 0.97), (1, 0.97)],
+             "efficiency '0.96' not a number between 50 and 100 (exclusive)"),
+            ([(10, 96), (50, 100), (100, 97)], "efficiency '100' not a number"),
+            ([(10, 96), (50, math.nan), (100, 97)], "efficiency 'nan' not a number"),
+            ([(10, 96), (50, 97), (10, 96.5)], "load '10' given more than once"),
+            ([(10, 96), (50, 97), (100, 80)], 'the fitted curve reaches 100% efficiency'),
+            ([(10, 96), (30, 97), (50, 60)], 'the curve does not fit the Sandia inverter model'),
+        ]
+        for curve, message in cases:
+            with self.subTest(curve=curve):
+                with self.assertRaises(sn_pvlib.InputError) as caught:
+                    self.power(ghi=600, inverter_efficiency_curve=curve)
+                self.assertIn('--inverter-efficiency-curve: ' + message, str(caught.exception))
+        with self.assertRaises(sn_pvlib.InputError) as caught:
+            self.power(ghi=600, inverter_efficiency=0.96,
+                       inverter_efficiency_curve=sn_pvlib.efficiency_curve(CURVE))
+        self.assertEqual(str(caught.exception),
+                         '--inverter-efficiency-curve: not allowed with --inverter-efficiency')
 
 
 class BehaviourTests(unittest.TestCase):
@@ -412,7 +549,9 @@ class BehaviourTests(unittest.TestCase):
                  {'poa': 800, 'poa_back': 100, 'bifacial': True},
                  {'ghi': 600, 'poa_back': 100, 'tracking': True, 'bifacial': True},
                  {'ghi': 150, 'loss_low_light_percent': 3, 'loss_wiring_percent': 2},
-                 {'ghi': 0, 'loss_low_light_percent': 3, 'loss_wiring_percent': 2}]
+                 {'ghi': 0, 'loss_low_light_percent': 3, 'loss_wiring_percent': 2},
+                 {'ghi': 600, 'inverter_efficiency_curve': sn_pvlib.efficiency_curve(CURVE)},
+                 {'ghi': 0, 'inverter_efficiency_curve': [(10, 98), (50, 97), (100, 96)]}]
         for kwargs in cases:
             with self.subTest(**kwargs):
                 with warnings.catch_warnings(record=True) as caught:
@@ -444,6 +583,15 @@ class CommandTests(unittest.TestCase):
         self.assertEqual((r['irradiance_source_back'], r['poa_back']), ('poa', 100))
         self.assertEqual((r['loss_low_light_percent'], r['loss_wiring_percent']), (3, 1.5))
 
+    def test_inverter_efficiency_curve(self):
+        p = run(SCRIPT, self.ARGS + options(irradiance=800, ac_rating=4500,
+                                            inverter_efficiency_curve=CURVE))
+        self.assertEqual((p.returncode, p.stderr), (0, ''))
+        curve = sn_pvlib.efficiency_curve(CURVE)
+        expected = sn_pvlib.expected_power(**SITE, pdc0=5000, array_tilt=20, date=DAY + 'T12:00:00',
+                                           ghi=800, ac_rating=4500, inverter_efficiency_curve=curve)
+        self.assertEqual(json.loads(p.stdout), expected)
+
     def test_errors(self):
         cases = [
             ([], '--irradiance or --poa is required'),
@@ -466,6 +614,15 @@ class CommandTests(unittest.TestCase):
              "--loss-low-light-percent: value '21.0' not a number between 0 and 20"),
             (['--irradiance', '500', '--loss-wiring-percent', '-1'],
              "--loss-wiring-percent: value '-1.0' not a number between 0 and 20"),
+            (['--irradiance', '500', '--inverter-efficiency-curve', '10=96, 20'],
+             "argument --inverter-efficiency-curve: invalid load=efficiency pair '20'"),
+            (['--irradiance', '500', '--inverter-efficiency-curve', '10=96,50=97'],
+             '--inverter-efficiency-curve: at least 3 load=efficiency pairs are required'),
+            (['--irradiance', '500', '--inverter-efficiency-curve', '10=96,50=97,100=80'],
+             '--inverter-efficiency-curve: the fitted curve reaches 100% efficiency'),
+            (['--irradiance', '500', '--inverter-efficiency', '0.96',
+              '--inverter-efficiency-curve', CURVE],
+             '--inverter-efficiency-curve: not allowed with --inverter-efficiency'),
         ]
         for args, message in cases:
             with self.subTest(args=args):

@@ -219,6 +219,35 @@ public class PvlibExpectedPowerDatumFilterServiceServerTests extends AbstractHtt
 	}
 
 	@Test
+	public void server_postsInverterEfficiencyCurve() {
+		// GIVEN
+		final TestPvlibServer server = new TestPvlibServer(200, """
+				{"p_ac": 3729.48, "p_dc": 3876.37}""");
+		addHandler(server);
+		service.setAcRating(new BigDecimal("5000"));
+		service.setInverterEfficiencyCurveValue("10=96.2, 20=97.6, 30=97.9, 50=98.1, 75=98.0, 100=97.8");
+
+		final SimpleDatum datum = createTestDatum();
+
+		// WHEN
+		service.filter(datum, datum.getSamples(), emptyMap());
+
+		// THEN
+		// @formatter:off
+		and.then(server.requests)
+			.as("Server called once")
+			.hasSize(1)
+			.element(0)
+			.extracting(ServerRequest::body, map(String.class, Object.class))
+			.as("Curve posted as text")
+			.contains(
+					entry("ac-rating", "5000"),
+					entry("inverter-efficiency-curve", "10=96.2,20=97.6,30=97.9,50=98.1,75=98.0,100=97.8"))
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void server_error_datumUnchanged() {
 		// GIVEN
 		final TestPvlibServer server = new TestPvlibServer(400, """

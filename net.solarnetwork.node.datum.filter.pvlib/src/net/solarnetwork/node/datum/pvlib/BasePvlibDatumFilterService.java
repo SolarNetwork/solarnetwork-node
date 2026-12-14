@@ -619,6 +619,13 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 			case InverterEfficiency:
 				return rangedDecimalArgumentValue(val, BigDecimal.ZERO, true, BigDecimal.ONE);
 
+			case InverterEfficiencyCurve:
+				try {
+					return InverterEfficiencyCurve.from(val).toString();
+				} catch ( IllegalArgumentException e ) {
+					return null;
+				}
+
 			case Racking:
 				try {
 					return Racking.forKey(val.toString().trim()).getKey();

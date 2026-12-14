@@ -299,6 +299,15 @@ public enum CommandOptions {
 	 */
 	InverterEfficiency("--inverter-efficiency", "inverterEfficiency"),
 
+	/**
+	 * An inverter efficiency curve value, in the text form of
+	 * {@link InverterEfficiencyCurve}, used in place of
+	 * {@link #InverterEfficiency}.
+	 *
+	 * @since 1.4
+	 */
+	InverterEfficiencyCurve("--inverter-efficiency-curve", "inverterEfficiencyCurve"),
+
 	;
 
 	private final String option;

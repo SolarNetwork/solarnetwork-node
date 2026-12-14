@@ -103,6 +103,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	private BigDecimal degradationRate;
 	private BigDecimal acRating;
 	private BigDecimal inverterEfficiency;
+	private InverterEfficiencyCurve inverterEfficiencyCurve;
 	private BigDecimal lossPercent;
 	private BigDecimal lossLowLightPercent;
 	private BigDecimal lossWiringPercent;
@@ -215,6 +216,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 		putCommandArgument(options, CommandOptions.DegradationRate, degradationRate);
 		putCommandArgument(options, CommandOptions.AcRating, acRating);
 		putCommandArgument(options, CommandOptions.InverterEfficiency, inverterEfficiency);
+		putCommandArgument(options, CommandOptions.InverterEfficiencyCurve, inverterEfficiencyCurve);
 		putCommandArgument(options, CommandOptions.LossPercent, lossPercent);
 		putCommandArgument(options, CommandOptions.LossLowLightPercent, lossLowLightPercent);
 		putCommandArgument(options, CommandOptions.LossWiringPercent, lossWiringPercent);
@@ -225,7 +227,9 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *
 	 * <p>
 	 * The options must include the DC rating, from {@link #getPdc0()} or
-	 * metadata.
+	 * metadata. An inverter efficiency curve, from
+	 * {@link #getInverterEfficiencyCurve()} or metadata, replaces any inverter
+	 * efficiency, from either.
 	 * </p>
 	 *
 	 * @return the options, or {@code null} if no latitude and longitude, or no
@@ -234,11 +238,17 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	@Override
 	protected Map<String, String> calculationOptions(Datum datum) {
 		final Map<String, String> options = super.calculationOptions(datum);
-		if ( options != null && !options.containsKey(CommandOptions.Pdc0.getOption()) ) {
+		if ( options == null ) {
+			return null;
+		}
+		if ( !options.containsKey(CommandOptions.Pdc0.getOption()) ) {
 			log.warn(
 					"No DC rating available to perform PV expected power calculation; discovered options are: {}",
 					options);
 			return null;
+		}
+		if ( options.containsKey(CommandOptions.InverterEfficiencyCurve.getOption()) ) {
+			options.remove(CommandOptions.InverterEfficiency.getOption());
 		}
 		return options;
 	}
@@ -316,6 +326,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 		results.add(new BasicTextFieldSettingSpecifier("degradationRate", null));
 		results.add(new BasicTextFieldSettingSpecifier("acRating", null));
 		results.add(new BasicTextFieldSettingSpecifier("inverterEfficiency", null));
+		results.add(new BasicTextFieldSettingSpecifier("inverterEfficiencyCurveValue", null));
 		results.add(new BasicTextFieldSettingSpecifier("lossPercent", null));
 		results.add(new BasicTextFieldSettingSpecifier("lossLowLightPercent", null));
 		results.add(new BasicTextFieldSettingSpecifier("lossWiringPercent", null));
@@ -677,6 +688,61 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 */
 	public final void setInverterEfficiency(BigDecimal inverterEfficiency) {
 		this.inverterEfficiency = inverterEfficiency;
+	}
+
+	/**
+	 * Get the inverter efficiency curve.
+	 *
+	 * @return the curve, used in place of the inverter efficiency, or
+	 *         {@code null} for none
+	 */
+	public final InverterEfficiencyCurve getInverterEfficiencyCurve() {
+		return inverterEfficiencyCurve;
+	}
+
+	/**
+	 * Set the inverter efficiency curve.
+	 *
+	 * @param inverterEfficiencyCurve
+	 *        the curve to set, used in place of the inverter efficiency, or
+	 *        {@code null} for none
+	 */
+	public final void setInverterEfficiencyCurve(InverterEfficiencyCurve inverterEfficiencyCurve) {
+		this.inverterEfficiencyCurve = inverterEfficiencyCurve;
+	}
+
+	/**
+	 * Get the inverter efficiency curve, as text.
+	 *
+	 * @return the curve, in the text form of {@link InverterEfficiencyCurve},
+	 *         or {@code null} for none
+	 */
+	public final String getInverterEfficiencyCurveValue() {
+		return (inverterEfficiencyCurve != null ? inverterEfficiencyCurve.toString() : null);
+	}
+
+	/**
+	 * Set the inverter efficiency curve, as text.
+	 *
+	 * <p>
+	 * An invalid curve is logged and treated as none.
+	 * </p>
+	 *
+	 * @param value
+	 *        the curve to set, in the text form of
+	 *        {@link InverterEfficiencyCurve}, or {@code null} or blank for none
+	 * @see InverterEfficiencyCurve#parse(String)
+	 */
+	public final void setInverterEfficiencyCurveValue(String value) {
+		InverterEfficiencyCurve curve = null;
+		if ( value != null && !value.isBlank() ) {
+			try {
+				curve = InverterEfficiencyCurve.parse(value);
+			} catch ( IllegalArgumentException e ) {
+				log.warn("Ignoring invalid inverter efficiency curve [{}]: {}", value, e.getMessage());
+			}
+		}
+		setInverterEfficiencyCurve(curve);
 	}
 
 	/**

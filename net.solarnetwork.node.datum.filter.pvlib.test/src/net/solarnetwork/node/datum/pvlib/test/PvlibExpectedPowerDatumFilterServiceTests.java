@@ -56,6 +56,7 @@ import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.DatumSamplesOperations;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
 import net.solarnetwork.node.datum.pvlib.BasePvlibDatumFilterService;
+import net.solarnetwork.node.datum.pvlib.InverterEfficiencyCurve;
 import net.solarnetwork.node.datum.pvlib.PvlibExpectedPowerDatumFilterService;
 import net.solarnetwork.node.datum.pvlib.Racking;
 import net.solarnetwork.node.domain.datum.SimpleDatum;
@@ -95,8 +96,11 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 	/** The expected power options that have metadata keys. */
 	private static final String[] EXPECTED_POWER_VALUE_OPTIONS = new String[] { "--poa-sensor-tilt",
 			"--poa-sensor-azimuth", "--gamma-pdc", "--install-date", "--degradation-rate", "--ac-rating",
-			"--inverter-efficiency", "--loss-percent", "--loss-low-light-percent",
-			"--loss-wiring-percent" };
+			"--inverter-efficiency", "--inverter-efficiency-curve", "--loss-percent",
+			"--loss-low-light-percent", "--loss-wiring-percent" };
+
+	/** An inverter efficiency curve, in its text form. */
+	private static final String CURVE = "10=96.2,20=97.6,30=97.9,50=98.1,75=98.0,100=97.8";
 
 	/**
 	 * Test filter that captures the command instead of running it.
@@ -324,6 +328,8 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 		service.setDegradationRate(new BigDecimal("0.11"));
 		service.setAcRating(BigDecimal.ZERO);
 		service.setInverterEfficiency(BigDecimal.ZERO);
+		// fractions, not percentages
+		service.setInverterEfficiencyCurveValue("10=0.962,50=0.981,100=0.978");
 		service.setLossPercent(new BigDecimal("-1"));
 		service.setLossLowLightPercent(new BigDecimal("20.5"));
 		service.setLossWiringPercent(new BigDecimal("-0.5"));
@@ -340,6 +346,163 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 			.doesNotContainKeys(EXPECTED_POWER_VALUE_OPTIONS)
 			.as("DC rating provided")
 			.containsEntry("--pdc0", "6000")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void inverterEfficiencyCurve_fromSettings_replacesEfficiency() {
+		// GIVEN
+		service.setAcRating(new BigDecimal("5000"));
+		service.setInverterEfficiency(new BigDecimal("0.97"));
+		// out of order, with spaces
+		service.setInverterEfficiencyCurveValue(" 100=97.8, 10=96.2, 20=97.6, 30=97.9, 50=98.1, 75=98.0 ");
+
+		final SimpleDatum datum = createGhiDatum();
+
+		// WHEN
+		service.filter(datum, datum.getSamples(), emptyMap());
+
+		// THEN
+		// @formatter:off
+		and.then(service.getInverterEfficiencyCurveValue())
+			.as("Curve setting parsed, in load order")
+			.isEqualTo(CURVE)
+			;
+		and.then(executedCommandArguments())
+			.as("Curve provided from settings")
+			.contains(
+					entry("--ac-rating", "5000"),
+					entry("--inverter-efficiency-curve", CURVE))
+			.as("Curve replaces inverter efficiency")
+			.doesNotContainKey("--inverter-efficiency")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void inverterEfficiencyCurve_invalidSetting_ignored() {
+		// GIVEN
+		service.setInverterEfficiency(new BigDecimal("0.97"));
+		service.setInverterEfficiencyCurveValue(CURVE);
+		final InverterEfficiencyCurve valid = service.getInverterEfficiencyCurve();
+		// a typo leaves out a load=efficiency separator
+		service.setInverterEfficiencyCurveValue("10=96.2, 20 97.6, 30=97.9, 50=98.1");
+		final InverterEfficiencyCurve invalid = service.getInverterEfficiencyCurve();
+		service.setInverterEfficiencyCurveValue(CURVE);
+		service.setInverterEfficiencyCurveValue("  ");
+
+		final SimpleDatum datum = createGhiDatum();
+
+		// WHEN
+		service.filter(datum, datum.getSamples(), emptyMap());
+
+		// THEN
+		// @formatter:off
+		and.then(valid)
+			.as("Valid curve setting parsed")
+			.hasToString(CURVE)
+			;
+		and.then(invalid)
+			.as("Invalid curve setting is no curve")
+			.isNull()
+			;
+		and.then(service.getInverterEfficiencyCurve())
+			.as("Blank curve setting is no curve")
+			.isNull()
+			;
+		and.then(executedCommandArguments())
+			.as("Inverter efficiency provided without a curve")
+			.containsEntry("--inverter-efficiency", "0.97")
+			.doesNotContainKey("--inverter-efficiency-curve")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumMetadata_inverterEfficiencyCurve_overridesSettings() {
+		// GIVEN
+		service.setMetadataPath(META_PATH);
+		service.setInverterEfficiencyCurveValue(CURVE);
+
+		// a JSON object of loads to efficiencies, and an inverter efficiency that
+		// the curve replaces
+		final Map<String, Object> curve = new LinkedHashMap<>(4);
+		curve.put("100", "97.0");
+		curve.put("10", 95.1);
+		curve.put("50", 97.4);
+		// @formatter:off
+		final GeneralDatumMetadata meta = pvCharacteristicsMetadata(pvCharacteristics(
+				"inverterEfficiency", 0.98,
+				"inverterEfficiencyCurve", curve));
+		// @formatter:on
+		given(datumMetadataService.getSourceMetadata(SOURCE_ID)).willReturn(meta);
+
+		final SimpleDatum datum = createGhiDatum();
+
+		// WHEN
+		service.filter(datum, datum.getSamples(), emptyMap());
+
+		// THEN
+		then(datumMetadataService).should().getSourceMetadata(SOURCE_ID);
+		// @formatter:off
+		and.then(executedCommandArguments())
+			.as("Curve provided from datum metadata object")
+			.containsEntry("--inverter-efficiency-curve", "10=95.1,50=97.4,100=97.0")
+			.as("Curve replaces inverter efficiency from metadata")
+			.doesNotContainKey("--inverter-efficiency")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumMetadata_inverterEfficiencyCurve_replacesSettingEfficiency() {
+		// GIVEN
+		service.setMetadataPath(META_PATH);
+		service.setInverterEfficiency(new BigDecimal("0.97"));
+
+		final GeneralDatumMetadata meta = pvCharacteristicsMetadata(
+				pvCharacteristics("inverterEfficiencyCurve", "100=97.0, 10=95.1, 50=97.4"));
+		given(datumMetadataService.getSourceMetadata(SOURCE_ID)).willReturn(meta);
+
+		final SimpleDatum datum = createGhiDatum();
+
+		// WHEN
+		service.filter(datum, datum.getSamples(), emptyMap());
+
+		// THEN
+		then(datumMetadataService).should().getSourceMetadata(SOURCE_ID);
+		// @formatter:off
+		and.then(executedCommandArguments())
+			.as("Curve provided from datum metadata text")
+			.containsEntry("--inverter-efficiency-curve", "10=95.1,50=97.4,100=97.0")
+			.as("Curve replaces inverter efficiency setting")
+			.doesNotContainKey("--inverter-efficiency")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumMetadata_invalidInverterEfficiencyCurve_keepsSetting() {
+		// GIVEN
+		service.setMetadataPath(META_PATH);
+		service.setInverterEfficiencyCurveValue(CURVE);
+
+		final GeneralDatumMetadata meta = pvCharacteristicsMetadata(
+				pvCharacteristics("inverterEfficiencyCurve", "10=95.1, 50=97.4"));
+		given(datumMetadataService.getSourceMetadata(SOURCE_ID)).willReturn(meta);
+
+		final SimpleDatum datum = createGhiDatum();
+
+		// WHEN
+		service.filter(datum, datum.getSamples(), emptyMap());
+
+		// THEN
+		then(datumMetadataService).should().getSourceMetadata(SOURCE_ID);
+		// @formatter:off
+		and.then(executedCommandArguments())
+			.as("Invalid metadata curve ignored, keeping setting curve")
+			.containsEntry("--inverter-efficiency-curve", CURVE)
 			;
 		// @formatter:on
 	}
@@ -1115,8 +1278,9 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 					"poaSensorAzimuth", "poaBackPropertyName", "tempAirPropertyName",
 					"windSpeedPropertyName", "tempModulePropertyName", "powerPropertyName", "lat",
 					"pdc0", "gammaPdc", "rackingName", "installDate", "degradationRate", "acRating",
-					"inverterEfficiency", "lossPercent", "lossLowLightPercent", "lossWiringPercent",
-					"serverUrl", "command", "commandTimeoutSeconds", "powerResultKey")
+					"inverterEfficiency", "inverterEfficiencyCurveValue", "lossPercent",
+					"lossLowLightPercent", "lossWiringPercent", "serverUrl", "command",
+					"commandTimeoutSeconds", "powerResultKey")
 			;
 		and.then(keyed)
 			.as("Setting defaults")

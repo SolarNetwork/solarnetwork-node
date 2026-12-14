@@ -33,8 +33,9 @@ The expected power of an array at one moment:
 4. The cell temperature, from a module temperature reading if there is one,
    otherwise from the air temperature and wind speed, with the SAPM model.
 5. PVWatts DC power from the DC nameplate rating derated for age, with any
-   low-light loss, less DC losses and any wiring loss, then the PVWatts
-   inverter model, which clips at the AC rating.
+   low-light loss, less DC losses and any wiring loss, then the inverter
+   model, which clips at the AC rating: PVWatts', or with an inverter
+   efficiency curve pvlib's Sandia model fitted to it.
 
 The POA irradiance is steps 1 and 2 from a GHI reading.
 """
@@ -78,6 +79,17 @@ DEFAULT_RACKING = 'open_rack_glass_polymer'
 DEFAULT_LOSSES = {'soiling': 2, 'shading': 3, 'snow': 0, 'mismatch': 2,
                   'wiring': 2, 'connections': 0.5, 'lid': 1.5,
                   'nameplate_rating': 1, 'age': 0, 'availability': 0}
+
+# the PVWatts inverter's nominal efficiency, without an inverter efficiency
+# curve
+DEFAULT_INVERTER_EFFICIENCY = 0.96
+
+# an inverter efficiency curve needs a point for each coefficient of the
+# quadratic fitted to it, and its efficiencies, in percent, from a minimum that
+# no inverter is below at the loads datasheets give, which also rejects
+# fractions given for percentages
+MIN_CURVE_POINTS = 3
+MIN_CURVE_EFFICIENCY = 50
 
 # the highest irradiance reading accepted, in W/m^2; a reading below 0 (such as
 # a pyranometer's night-time offset) is taken as 0
@@ -492,6 +504,72 @@ def ghi_to_poa(*, ghi: float, **options) -> dict:
     return json_values(result)
 
 
+def inverter_curve_parameters(curve, pdc0: float, ac_rating=None) -> dict:
+    """pvlib Sandia inverter model parameters fitted to an inverter efficiency
+    curve, for --inverter-efficiency-curve.
+
+    `curve` is (load, efficiency) pairs, in percent: the inverter's efficiency
+    at its nominal DC voltage, at a load as a percentage of its AC rating, as a
+    datasheet gives it. The fit is that of pvlib's fit_sandia() at each DC
+    voltage, here at the one: a quadratic of the AC power in the DC power, in
+    units of the AC rating, through the points, with the DC power where it
+    starts (Pso) and where it reaches the AC rating (Pdco). The parameters do
+    not vary with the DC voltage (C1 to C3 are 0). The AC rating is
+    `ac_rating`, or without it that with a DC input of `pdc0` at full output,
+    as the PVWatts inverter is sized to the array.
+
+    Raises InputError for fewer than MIN_CURVE_POINTS points, a load or an
+    efficiency out of range, a load given twice, or a curve the quadratic does
+    not fit: one it never takes to the AC rating, or takes to 100% efficiency.
+    """
+    opt = '--inverter-efficiency-curve'
+    if len(curve) < MIN_CURVE_POINTS:
+        raise InputError('%s: at least %d load=efficiency pairs are required'
+                         % (opt, MIN_CURVE_POINTS))
+    loads = set()
+    for load, efficiency in curve:
+        if not 0 < load <= 100:
+            raise InputError("%s: load '%s' not a number between 0 (exclusive) and 100"
+                             % (opt, load))
+        if not MIN_CURVE_EFFICIENCY <= efficiency < 100:
+            raise InputError("%s: efficiency '%s' not a number between %s and 100 (exclusive)"
+                             % (opt, efficiency, MIN_CURVE_EFFICIENCY))
+        if load in loads:
+            raise InputError("%s: load '%s' given more than once" % (opt, load))
+        loads.add(load)
+
+    # in units of the AC rating, the AC output at each point and the DC input
+    # for it
+    p_ac = np.array([load for load, _ in curve]) / 100
+    p_dc = p_ac / (np.array([efficiency for _, efficiency in curve]) / 100)
+    c, b, a = np.polynomial.polynomial.polyfit(p_dc, p_ac, 2)
+    if c > 0:
+        # AC output with no DC input: fit through 0 instead, for an inverter
+        # that starts at once
+        b, a = np.linalg.lstsq(np.column_stack((p_dc, p_dc ** 2)), p_ac, rcond=None)[0]
+        c = 0.0
+
+    def rising_root(k):
+        # the root of a x^2 + b x + k where the quadratic rises: fit_sandia()'s
+        # (-b + sqrt(b^2 - 4ak)) / 2a, in a form that holds as a tends to 0
+        d = b * b - 4 * a * k
+        if d < 0 or b + math.sqrt(d) <= 0:
+            raise InputError('%s: the curve does not fit the Sandia inverter model' % opt)
+        return -2 * k / (b + math.sqrt(d))
+
+    pso = rising_root(c) if c < 0 else 0.0
+    pdco = rising_root(c - 1)
+    # the quadratic rises from Pso to Pdco, and its efficiency there,
+    # a x + b + c / x, must stay below 100%
+    x = np.linspace(pso, pdco, 1001)[1:]
+    if np.max(a * x + b + c / x) >= 1:
+        raise InputError('%s: the fitted curve reaches 100%% efficiency' % opt)
+
+    paco = pdc0 / pdco if ac_rating is None else ac_rating
+    return {'Paco': paco, 'Pdco': pdco * paco, 'Vdco': 1.0, 'Pso': pso * paco,
+            'C0': a / paco, 'C1': 0.0, 'C2': 0.0, 'C3': 0.0, 'Pnt': 0.0}
+
+
 def expected_power(*,
                    pdc0: float,
                    ghi=None,
@@ -504,7 +582,8 @@ def expected_power(*,
                    install_date=None,
                    degradation_rate=0.005,
                    ac_rating=None,
-                   inverter_efficiency=0.96,
+                   inverter_efficiency=None,
+                   inverter_efficiency_curve=None,
                    loss_percent=None,
                    loss_low_light_percent=None,
                    loss_wiring_percent=None,
@@ -516,7 +595,9 @@ def expected_power(*,
 
     The arguments are pv-expected-power.py's options by their argument names:
     `ghi` for --irradiance, those named here, and the others PvArray's (with
-    `transposition_model` for --transpose).
+    `transposition_model` for --transpose). `inverter_efficiency_curve` is
+    (load, efficiency) pairs, as efficiency_curve() parses them, and replaces
+    `inverter_efficiency`.
 
     Raises InputError for an invalid argument value.
     """
@@ -535,6 +616,13 @@ def expected_power(*,
     check_range('--degradation-rate', degradation_rate, 0, 0.1)
     check_range('--ac-rating', ac_rating, 0, 1e9, lo_exclusive=True)
     check_range('--inverter-efficiency', inverter_efficiency, 0, 1, lo_exclusive=True)
+    inverter_curve = None
+    if inverter_efficiency_curve is not None:
+        if inverter_efficiency is not None:
+            raise InputError('--inverter-efficiency-curve: not allowed with --inverter-efficiency')
+        inverter_curve = inverter_curve_parameters(inverter_efficiency_curve, pdc0, ac_rating)
+    elif inverter_efficiency is None:
+        inverter_efficiency = DEFAULT_INVERTER_EFFICIENCY
     check_range('--loss-percent', loss_percent, 0, 100)
     check_range('--loss-low-light-percent', loss_low_light_percent, 0, 20)
     check_range('--loss-wiring-percent', loss_wiring_percent, 0, 20)
@@ -651,13 +739,23 @@ def expected_power(*,
     if loss_wiring_percent is not None:
         p_dc = max(0.0, p_dc * (1 - loss_wiring_percent / 100 * p_dc / pdc0))
 
-    # the PVWatts inverter's pdc0 is its DC input limit, and its AC limit is
-    # that times the nominal efficiency, which falls at low power along a fixed
-    # curve; without an AC rating the inverter is sized to the array's DC
-    # nameplate rating
-    inverter_pdc0 = pdc0 if ac_rating is None else ac_rating / inverter_efficiency
-    pac0 = inverter_efficiency * inverter_pdc0
-    p_ac = float(inverter.pvwatts(pdc=p_dc, pdc0=inverter_pdc0, eta_inv_nom=inverter_efficiency))
+    if inverter_curve is not None:
+        # the Sandia model's quadratic can fall again past its peak, where the
+        # inverter holds its AC rating, and below its start power the model
+        # gives -Pnt, here -0.0
+        pac0 = inverter_curve['Paco']
+        p_ac = (pac0 if p_dc >= inverter_curve['Pdco']
+                else max(0.0, float(inverter.sandia(inverter_curve['Vdco'], p_dc,
+                                                    inverter_curve))))
+    else:
+        # the PVWatts inverter's pdc0 is its DC input limit, and its AC limit
+        # is that times the nominal efficiency, which falls at low power along
+        # a fixed curve; without an AC rating the inverter is sized to the
+        # array's DC nameplate rating
+        inverter_pdc0 = pdc0 if ac_rating is None else ac_rating / inverter_efficiency
+        pac0 = inverter_efficiency * inverter_pdc0
+        p_ac = float(inverter.pvwatts(pdc=p_dc, pdc0=inverter_pdc0,
+                                      eta_inv_nom=inverter_efficiency))
 
     result = {'date': array.date,
               'zone': array.zone,
@@ -713,6 +811,21 @@ def iso_date(s: str) -> Date:
         return Date.fromisoformat(s)
     except ValueError:
         raise argparse.ArgumentTypeError("invalid date '%s', must be like YYYY-MM-DD" % s)
+
+
+def efficiency_curve(s: str) -> list:
+    """The (load, efficiency) pairs of an --inverter-efficiency-curve value, in
+    the "map list" format of SolarNode settings, like '10=96.2, 20=97.6'."""
+    curve = []
+    for pair in s.split(','):
+        if pair.strip():
+            load, _, efficiency = pair.partition('=')
+            try:
+                curve.append((float(load), float(efficiency)))
+            except ValueError:
+                raise argparse.ArgumentTypeError("invalid load=efficiency pair '%s'"
+                                                 % pair.strip())
+    return curve
 
 
 class ArgumentParser(argparse.ArgumentParser):
@@ -881,12 +994,20 @@ def expected_power_parser() -> argparse.ArgumentParser:
            '(default none: any wiring loss is part of --loss-percent)')
     a('--ac-rating', type=float,
       help='inverter AC rating, in W, where the output clips (default --pdc0 times '
-           '--inverter-efficiency)')
+           '--inverter-efficiency, or times the efficiency at full load of '
+           '--inverter-efficiency-curve)')
     a('--inverter-efficiency', type=float,
       help='inverter efficiency at its full rating, 0 exclusive to 1, like the CEC weighted '
            'efficiency, or the average of the maximum and European efficiencies; it falls '
            'at low power along the PVWatts curve, which takes the inverter size from '
-           '--ac-rating, or --pdc0 without it (default 0.96)')
+           '--ac-rating, or --pdc0 without it (default %g)' % DEFAULT_INVERTER_EFFICIENCY)
+    a('--inverter-efficiency-curve', type=efficiency_curve,
+      help='inverter efficiency curve, in place of --inverter-efficiency: at least %d '
+           'load=efficiency pairs from a datasheet, like '
+           '10=96.2,20=97.6,30=97.9,50=98.1,75=98.0,100=97.8, each the efficiency at the '
+           'nominal DC voltage, in percent, %g to 100 exclusive, at a load in percent of '
+           "--ac-rating, 0 exclusive to 100; pvlib's Sandia inverter model is fitted to "
+           'them (default none: the PVWatts curve)' % (MIN_CURVE_POINTS, MIN_CURVE_EFFICIENCY))
     return p
 
 
