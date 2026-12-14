@@ -356,7 +356,8 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 		service.setAcRating(new BigDecimal("5000"));
 		service.setInverterEfficiency(new BigDecimal("0.97"));
 		// out of order, with spaces
-		service.setInverterEfficiencyCurveValue(" 100=97.8, 10=96.2, 20=97.6, 30=97.9, 50=98.1, 75=98.0 ");
+		service.setInverterEfficiencyCurveValue(
+				" 100=97.8, 10=96.2, 20=97.6, 30=97.9, 50=98.1, 75=98.0 ");
 
 		final SimpleDatum datum = createGhiDatum();
 
@@ -1317,6 +1318,29 @@ public class PvlibExpectedPowerDatumFilterServiceTests {
 		and.then(messageSource.getMessage("gammaPdc.key", null, Locale.ENGLISH))
 			.as("Temperature coefficient title gives its unit")
 			.isEqualTo("Temperature Coefficient (1/\u00B0C)")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void settings_noMessageSource() {
+		// WHEN
+		final List<SettingSpecifier> settings = service.getSettingSpecifiers();
+
+		// THEN
+		// @formatter:off
+		and.then(settings)
+			.as("Racking menu has each racking type, titled with its name")
+			.filteredOn(MultiValueSettingSpecifier.class::isInstance)
+			.map(MultiValueSettingSpecifier.class::cast)
+			.filteredOn(s -> "rackingName".equals(s.getKey()))
+			.singleElement()
+			.extracting(MultiValueSettingSpecifier::getValueTitles)
+			.isEqualTo(Map.of(
+					"open_rack_glass_polymer", "OpenRackGlassPolymer",
+					"open_rack_glass_glass", "OpenRackGlassGlass",
+					"close_mount_glass_glass", "CloseMountGlassGlass",
+					"insulated_back_glass_polymer", "InsulatedBackGlassPolymer"))
 			;
 		// @formatter:on
 	}

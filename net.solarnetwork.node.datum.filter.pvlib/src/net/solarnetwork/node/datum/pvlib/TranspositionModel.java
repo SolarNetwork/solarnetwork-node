@@ -22,6 +22,8 @@
 
 package net.solarnetwork.node.datum.pvlib;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Enumeration of supported transposition models to determine diffuse irradiance
  * from the sky on a tilted surface.
@@ -63,7 +65,7 @@ public enum TranspositionModel {
 	 * @throws IllegalArgumentException
 	 *         if {@code key} is not a valid value
 	 */
-	public static TranspositionModel forKey(String key) {
+	public static TranspositionModel forKey(@Nullable String key) {
 		for ( TranspositionModel e : TranspositionModel.values() ) {
 			if ( e.name().equals(key) || e.key.equalsIgnoreCase(key) ) {
 				return e;

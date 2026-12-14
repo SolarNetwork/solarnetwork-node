@@ -31,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import net.solarnetwork.domain.datum.Datum;
@@ -88,25 +89,25 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	/** The {@code command} property default value. */
 	public static final String DEFAULT_COMMAND = solarNodeHome() + "/bin/pv-expected-power";
 
-	private String ghiPropertyName = DEFAULT_GHI_PROPERTY_NAME;
-	private String poaPropertyName;
-	private BigDecimal poaSensorTilt;
-	private BigDecimal poaSensorAzimuth;
-	private String poaBackPropertyName;
-	private String tempAirPropertyName = DEFAULT_TEMP_AIR_PROPERTY_NAME;
-	private String windSpeedPropertyName = DEFAULT_WIND_SPEED_PROPERTY_NAME;
-	private String tempModulePropertyName;
-	private BigDecimal pdc0;
-	private BigDecimal gammaPdc;
+	private @Nullable String ghiPropertyName = DEFAULT_GHI_PROPERTY_NAME;
+	private @Nullable String poaPropertyName;
+	private @Nullable BigDecimal poaSensorTilt;
+	private @Nullable BigDecimal poaSensorAzimuth;
+	private @Nullable String poaBackPropertyName;
+	private @Nullable String tempAirPropertyName = DEFAULT_TEMP_AIR_PROPERTY_NAME;
+	private @Nullable String windSpeedPropertyName = DEFAULT_WIND_SPEED_PROPERTY_NAME;
+	private @Nullable String tempModulePropertyName;
+	private @Nullable BigDecimal pdc0;
+	private @Nullable BigDecimal gammaPdc;
 	private Racking racking = DEFAULT_RACKING;
-	private String installDate;
-	private BigDecimal degradationRate;
-	private BigDecimal acRating;
-	private BigDecimal inverterEfficiency;
-	private InverterEfficiencyCurve inverterEfficiencyCurve;
-	private BigDecimal lossPercent;
-	private BigDecimal lossLowLightPercent;
-	private BigDecimal lossWiringPercent;
+	private @Nullable String installDate;
+	private @Nullable BigDecimal degradationRate;
+	private @Nullable BigDecimal acRating;
+	private @Nullable BigDecimal inverterEfficiency;
+	private @Nullable InverterEfficiencyCurve inverterEfficiencyCurve;
+	private @Nullable BigDecimal lossPercent;
+	private @Nullable BigDecimal lossLowLightPercent;
+	private @Nullable BigDecimal lossWiringPercent;
 	private String powerPropertyName = DEFAULT_POWER_PROPERTY_NAME;
 	private String powerResultKey = DEFAULT_POWER_RESULT_KEY;
 
@@ -167,7 +168,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	}
 
 	private static void putReadingOption(Map<String, String> options, CommandOptions opt,
-			DatumSamplesOperations samples, String propertyName) {
+			DatumSamplesOperations samples, @Nullable String propertyName) {
 		final BigDecimal val = reading(samples, propertyName);
 		if ( val != null ) {
 			options.put(opt.getOption(), val.toPlainString());
@@ -184,7 +185,8 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 * @return the reading, or {@code null} if the property name is empty or the
 	 *         datum has no finite number for it
 	 */
-	private static BigDecimal reading(DatumSamplesOperations samples, String propertyName) {
+	private static @Nullable BigDecimal reading(DatumSamplesOperations samples,
+			@Nullable String propertyName) {
 		final String name = nonEmptyString(propertyName);
 		if ( name == null ) {
 			return null;
@@ -236,7 +238,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *         DC rating, are available
 	 */
 	@Override
-	protected Map<String, String> calculationOptions(Datum datum) {
+	protected @Nullable Map<String, String> calculationOptions(Datum datum) {
 		final Map<String, String> options = super.calculationOptions(datum);
 		if ( options == null ) {
 			return null;
@@ -316,8 +318,12 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 				DEFAULT_RACKING.getKey());
 		Map<String, String> rackingTitles = new LinkedHashMap<>(4);
 		for ( Racking e : Racking.values() ) {
-			rackingTitles.put(e.getKey(), messageSource.getMessage("racking." + e.getKey(), null,
-					e.name(), Locale.getDefault()));
+			String title = e.name();
+			if ( messageSource != null ) {
+				title = messageSource.getMessage("racking." + e.getKey(), null, e.name(),
+						Locale.getDefault());
+			}
+			rackingTitles.put(e.getKey(), title);
 		}
 		rackingSpec.setValueTitles(rackingTitles);
 		results.add(rackingSpec);
@@ -343,7 +349,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *
 	 * @return the property name
 	 */
-	public final String getGhiPropertyName() {
+	public final @Nullable String getGhiPropertyName() {
 		return ghiPropertyName;
 	}
 
@@ -354,7 +360,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        the property name to set, or {@code null} to use only the POA
 	 *        reading
 	 */
-	public final void setGhiPropertyName(String ghiPropertyName) {
+	public final void setGhiPropertyName(@Nullable String ghiPropertyName) {
 		this.ghiPropertyName = ghiPropertyName;
 	}
 
@@ -363,7 +369,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *
 	 * @return the property name
 	 */
-	public final String getPoaPropertyName() {
+	public final @Nullable String getPoaPropertyName() {
 		return poaPropertyName;
 	}
 
@@ -382,7 +388,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        the property name to set, or {@code null} to use only the GHI
 	 *        reading
 	 */
-	public final void setPoaPropertyName(String poaPropertyName) {
+	public final void setPoaPropertyName(@Nullable String poaPropertyName) {
 		this.poaPropertyName = poaPropertyName;
 	}
 
@@ -392,7 +398,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 * @return the tilt, in degrees from horizontal, from {@code -90} to
 	 *         {@code 90}, or {@code null} for a sensor in the array plane
 	 */
-	public final BigDecimal getPoaSensorTilt() {
+	public final @Nullable BigDecimal getPoaSensorTilt() {
 		return poaSensorTilt;
 	}
 
@@ -404,7 +410,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        {@code 90}, for a sensor that is not in the array plane, or
 	 *        {@code null} for a sensor in the array plane
 	 */
-	public final void setPoaSensorTilt(BigDecimal poaSensorTilt) {
+	public final void setPoaSensorTilt(@Nullable BigDecimal poaSensorTilt) {
 		this.poaSensorTilt = poaSensorTilt;
 	}
 
@@ -414,7 +420,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 * @return the angle, in degrees clockwise from north, or {@code null} for a
 	 *         sensor in the array plane
 	 */
-	public final BigDecimal getPoaSensorAzimuth() {
+	public final @Nullable BigDecimal getPoaSensorAzimuth() {
 		return poaSensorAzimuth;
 	}
 
@@ -426,7 +432,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        that is not in the array plane, or {@code null} for a sensor in
 	 *        the array plane
 	 */
-	public final void setPoaSensorAzimuth(BigDecimal poaSensorAzimuth) {
+	public final void setPoaSensorAzimuth(@Nullable BigDecimal poaSensorAzimuth) {
 		this.poaSensorAzimuth = poaSensorAzimuth;
 	}
 
@@ -435,7 +441,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *
 	 * @return the property name
 	 */
-	public final String getPoaBackPropertyName() {
+	public final @Nullable String getPoaBackPropertyName() {
 		return poaBackPropertyName;
 	}
 
@@ -451,7 +457,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        the property name to set, or {@code null} to model the rear
 	 *        irradiance
 	 */
-	public final void setPoaBackPropertyName(String poaBackPropertyName) {
+	public final void setPoaBackPropertyName(@Nullable String poaBackPropertyName) {
 		this.poaBackPropertyName = poaBackPropertyName;
 	}
 
@@ -460,7 +466,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *
 	 * @return the property name
 	 */
-	public final String getTempAirPropertyName() {
+	public final @Nullable String getTempAirPropertyName() {
 		return tempAirPropertyName;
 	}
 
@@ -470,7 +476,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 * @param tempAirPropertyName
 	 *        the property name to set, or {@code null} for the command default
 	 */
-	public final void setTempAirPropertyName(String tempAirPropertyName) {
+	public final void setTempAirPropertyName(@Nullable String tempAirPropertyName) {
 		this.tempAirPropertyName = tempAirPropertyName;
 	}
 
@@ -479,7 +485,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *
 	 * @return the property name
 	 */
-	public final String getWindSpeedPropertyName() {
+	public final @Nullable String getWindSpeedPropertyName() {
 		return windSpeedPropertyName;
 	}
 
@@ -489,7 +495,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 * @param windSpeedPropertyName
 	 *        the property name to set, or {@code null} for the command default
 	 */
-	public final void setWindSpeedPropertyName(String windSpeedPropertyName) {
+	public final void setWindSpeedPropertyName(@Nullable String windSpeedPropertyName) {
 		this.windSpeedPropertyName = windSpeedPropertyName;
 	}
 
@@ -498,7 +504,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *
 	 * @return the property name
 	 */
-	public final String getTempModulePropertyName() {
+	public final @Nullable String getTempModulePropertyName() {
 		return tempModulePropertyName;
 	}
 
@@ -514,7 +520,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        the property name to set, or {@code null} to calculate the cell
 	 *        temperature from the air temperature and wind speed
 	 */
-	public final void setTempModulePropertyName(String tempModulePropertyName) {
+	public final void setTempModulePropertyName(@Nullable String tempModulePropertyName) {
 		this.tempModulePropertyName = tempModulePropertyName;
 	}
 
@@ -523,7 +529,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *
 	 * @return the DC nameplate rating, in watts
 	 */
-	public final BigDecimal getPdc0() {
+	public final @Nullable BigDecimal getPdc0() {
 		return pdc0;
 	}
 
@@ -534,7 +540,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        the DC nameplate rating to set, in watts, or {@code null} to use
 	 *        only metadata
 	 */
-	public final void setPdc0(BigDecimal pdc0) {
+	public final void setPdc0(@Nullable BigDecimal pdc0) {
 		this.pdc0 = pdc0;
 	}
 
@@ -545,7 +551,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *         {@code -0.02} to {@code 0}, or {@code null} for the command
 	 *         default
 	 */
-	public final BigDecimal getGammaPdc() {
+	public final @Nullable BigDecimal getGammaPdc() {
 		return gammaPdc;
 	}
 
@@ -557,7 +563,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        {@code -0.02} to {@code 0}, for example {@code -0.0035} for -0.35%
 	 *        per degree, or {@code null} for the command default
 	 */
-	public final void setGammaPdc(BigDecimal gammaPdc) {
+	public final void setGammaPdc(@Nullable BigDecimal gammaPdc) {
 		this.gammaPdc = gammaPdc;
 	}
 
@@ -577,7 +583,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        the racking type to set; if {@code null} then
 	 *        {@link #DEFAULT_RACKING} will be set
 	 */
-	public final void setRacking(Racking racking) {
+	public final void setRacking(@Nullable Racking racking) {
 		this.racking = (racking != null ? racking : DEFAULT_RACKING);
 	}
 
@@ -597,7 +603,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        the racking type to set; if {@code null} or not valid then
 	 *        {@link #DEFAULT_RACKING} will be set
 	 */
-	public final void setRackingName(String racking) {
+	public final void setRackingName(@Nullable String racking) {
 		Racking r = null;
 		try {
 			r = Racking.forKey(racking);
@@ -612,7 +618,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *
 	 * @return the date, like {@code YYYY-MM-DD}
 	 */
-	public final String getInstallDate() {
+	public final @Nullable String getInstallDate() {
 		return installDate;
 	}
 
@@ -623,7 +629,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        the date to set, like {@code YYYY-MM-DD}, to derate the DC rating
 	 *        for age, or {@code null} for no derating
 	 */
-	public final void setInstallDate(String installDate) {
+	public final void setInstallDate(@Nullable String installDate) {
 		this.installDate = installDate;
 	}
 
@@ -633,7 +639,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 * @return the rate, as a fraction from {@code 0} to {@code 0.1}, or
 	 *         {@code null} for the command default
 	 */
-	public final BigDecimal getDegradationRate() {
+	public final @Nullable BigDecimal getDegradationRate() {
 		return degradationRate;
 	}
 
@@ -644,7 +650,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        the rate to set, as a fraction from {@code 0} to {@code 0.1}, used
 	 *        with the install date, or {@code null} for the command default
 	 */
-	public final void setDegradationRate(BigDecimal degradationRate) {
+	public final void setDegradationRate(@Nullable BigDecimal degradationRate) {
 		this.degradationRate = degradationRate;
 	}
 
@@ -653,7 +659,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *
 	 * @return the rating, in watts, or {@code null} for the command default
 	 */
-	public final BigDecimal getAcRating() {
+	public final @Nullable BigDecimal getAcRating() {
 		return acRating;
 	}
 
@@ -665,7 +671,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        {@code null} for the command default, the DC rating times the
 	 *        inverter efficiency
 	 */
-	public final void setAcRating(BigDecimal acRating) {
+	public final void setAcRating(@Nullable BigDecimal acRating) {
 		this.acRating = acRating;
 	}
 
@@ -675,7 +681,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 * @return the efficiency, from {@code 0} (exclusive) to {@code 1}, or
 	 *         {@code null} for the command default
 	 */
-	public final BigDecimal getInverterEfficiency() {
+	public final @Nullable BigDecimal getInverterEfficiency() {
 		return inverterEfficiency;
 	}
 
@@ -686,7 +692,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        the efficiency to set, from {@code 0} (exclusive) to {@code 1}, or
 	 *        {@code null} for the command default
 	 */
-	public final void setInverterEfficiency(BigDecimal inverterEfficiency) {
+	public final void setInverterEfficiency(@Nullable BigDecimal inverterEfficiency) {
 		this.inverterEfficiency = inverterEfficiency;
 	}
 
@@ -696,7 +702,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 * @return the curve, used in place of the inverter efficiency, or
 	 *         {@code null} for none
 	 */
-	public final InverterEfficiencyCurve getInverterEfficiencyCurve() {
+	public final @Nullable InverterEfficiencyCurve getInverterEfficiencyCurve() {
 		return inverterEfficiencyCurve;
 	}
 
@@ -707,7 +713,8 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        the curve to set, used in place of the inverter efficiency, or
 	 *        {@code null} for none
 	 */
-	public final void setInverterEfficiencyCurve(InverterEfficiencyCurve inverterEfficiencyCurve) {
+	public final void setInverterEfficiencyCurve(
+			@Nullable InverterEfficiencyCurve inverterEfficiencyCurve) {
 		this.inverterEfficiencyCurve = inverterEfficiencyCurve;
 	}
 
@@ -717,7 +724,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 * @return the curve, in the text form of {@link InverterEfficiencyCurve},
 	 *         or {@code null} for none
 	 */
-	public final String getInverterEfficiencyCurveValue() {
+	public final @Nullable String getInverterEfficiencyCurveValue() {
 		return (inverterEfficiencyCurve != null ? inverterEfficiencyCurve.toString() : null);
 	}
 
@@ -733,7 +740,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        {@link InverterEfficiencyCurve}, or {@code null} or blank for none
 	 * @see InverterEfficiencyCurve#parse(String)
 	 */
-	public final void setInverterEfficiencyCurveValue(String value) {
+	public final void setInverterEfficiencyCurveValue(@Nullable String value) {
 		InverterEfficiencyCurve curve = null;
 		if ( value != null && !value.isBlank() ) {
 			try {
@@ -751,7 +758,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 * @return the losses, in percent, from {@code 0} to {@code 100}, or
 	 *         {@code null} for the command default
 	 */
-	public final BigDecimal getLossPercent() {
+	public final @Nullable BigDecimal getLossPercent() {
 		return lossPercent;
 	}
 
@@ -762,7 +769,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        the losses to set, in percent, from {@code 0} to {@code 100}, or
 	 *        {@code null} for the command default
 	 */
-	public final void setLossPercent(BigDecimal lossPercent) {
+	public final void setLossPercent(@Nullable BigDecimal lossPercent) {
 		this.lossPercent = lossPercent;
 	}
 
@@ -774,7 +781,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *         {@code 20}, or {@code null} for the same efficiency at any
 	 *         irradiance
 	 */
-	public final BigDecimal getLossLowLightPercent() {
+	public final @Nullable BigDecimal getLossLowLightPercent() {
 		return lossLowLightPercent;
 	}
 
@@ -787,7 +794,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        {@code 20}, or {@code null} for the same efficiency at any
 	 *        irradiance
 	 */
-	public final void setLossLowLightPercent(BigDecimal lossLowLightPercent) {
+	public final void setLossLowLightPercent(@Nullable BigDecimal lossLowLightPercent) {
 		this.lossLowLightPercent = lossLowLightPercent;
 	}
 
@@ -798,7 +805,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *         {@code 20}, or {@code null} for none apart from the total DC
 	 *         losses
 	 */
-	public final BigDecimal getLossWiringPercent() {
+	public final @Nullable BigDecimal getLossWiringPercent() {
 		return lossWiringPercent;
 	}
 
@@ -815,7 +822,7 @@ public class PvlibExpectedPowerDatumFilterService extends BasePvlibDatumFilterSe
 	 *        {@code 20}, or {@code null} for none apart from the total DC
 	 *        losses
 	 */
-	public final void setLossWiringPercent(BigDecimal lossWiringPercent) {
+	public final void setLossWiringPercent(@Nullable BigDecimal lossWiringPercent) {
 		this.lossWiringPercent = lossWiringPercent;
 	}
 

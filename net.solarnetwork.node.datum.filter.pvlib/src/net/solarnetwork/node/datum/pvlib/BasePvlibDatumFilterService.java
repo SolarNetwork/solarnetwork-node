@@ -27,6 +27,7 @@ import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
 import static java.util.Collections.unmodifiableSet;
+import static java.util.Objects.requireNonNullElseGet;
 import static net.solarnetwork.codec.JsonUtils.STRING_MAP_TYPE;
 import static net.solarnetwork.service.OptionalService.service;
 import static net.solarnetwork.service.OptionalServiceCollection.services;
@@ -48,6 +49,7 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.net.http.HttpTimeoutException;
+import java.time.Instant;
 import java.time.InstantSource;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -67,6 +69,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
 import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -168,40 +171,40 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	private final String serverPath;
 	private final Set<CommandOptions> acceptedOptions;
 
-	private String metadataPath;
-	private String alternateMetadataPath;
+	private @Nullable String metadataPath;
+	private @Nullable String alternateMetadataPath;
 	private boolean useNodeLocation;
 
-	private BigDecimal lat;
-	private BigDecimal lon;
-	private BigDecimal altitude;
+	private @Nullable BigDecimal lat;
+	private @Nullable BigDecimal lon;
+	private @Nullable BigDecimal altitude;
 	private ZoneId timeZone = ZoneId.systemDefault();
-	private BigDecimal azimuth;
-	private BigDecimal tilt;
-	private BigDecimal minCosZenith;
-	private BigDecimal maxZenith;
+	private @Nullable BigDecimal azimuth;
+	private @Nullable BigDecimal tilt;
+	private @Nullable BigDecimal minCosZenith;
+	private @Nullable BigDecimal maxZenith;
 	private TranspositionModel transpositionModel = DEFAULT_TRANSPOSITION_MODEL;
 	private boolean tracking;
-	private BigDecimal axisTilt;
-	private BigDecimal axisAzimuth;
-	private BigDecimal maxAngle;
+	private @Nullable BigDecimal axisTilt;
+	private @Nullable BigDecimal axisAzimuth;
+	private @Nullable BigDecimal maxAngle;
 	private boolean backtrack;
-	private BigDecimal gcr;
+	private @Nullable BigDecimal gcr;
 	private boolean bifacial;
-	private BigDecimal bifaciality;
-	private BigDecimal albedo;
-	private BigDecimal rowHeight;
-	private BigDecimal rowPitch;
-	private BigDecimal shadeFactor;
-	private BigDecimal transmissionFactor;
+	private @Nullable BigDecimal bifaciality;
+	private @Nullable BigDecimal albedo;
+	private @Nullable BigDecimal rowHeight;
+	private @Nullable BigDecimal rowPitch;
+	private @Nullable BigDecimal shadeFactor;
+	private @Nullable BigDecimal transmissionFactor;
 
-	private String serverUrl = DEFAULT_SERVER_URL;
+	private @Nullable String serverUrl = DEFAULT_SERVER_URL;
 	private String command;
 	private int commandTimeoutSeconds = DEFAULT_COMMAND_TIMEOUT_SECONDS;
 
-	private ExpressionConfig[] expressionConfigs;
+	private ExpressionConfig @Nullable [] expressionConfigs;
 
-	private volatile HttpClient httpClient;
+	private volatile @Nullable HttpClient httpClient;
 
 	/**
 	 * Constructor.
@@ -270,7 +273,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * server URL is configured.
 	 */
 	@Override
-	public void configurationChanged(Map<String, Object> properties) {
+	public void configurationChanged(@Nullable Map<String, Object> properties) {
 		// HTTP/1.1, which the server speaks, so the client does not try an
 		// HTTP/2 upgrade
 		httpClient = (serverUrl != null
@@ -281,7 +284,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 
 	@Override
 	public DatumSamplesOperations filter(Datum datum, DatumSamplesOperations samples,
-			Map<String, Object> parameters) {
+			@Nullable Map<String, Object> parameters) {
 		final long start = incrementInputStats();
 		if ( !conditionsMatch(datum, samples, parameters) || !hasReadings(samples) ) {
 			incrementIgnoredStats(start);
@@ -368,9 +371,10 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * <p>
 	 * The options are resolved from this filter's settings, then any metadata
 	 * parameters, then the node location if {@link #isUseNodeLocation()} is
-	 * {@code true}. The datum date is added last, as a local time in
-	 * {@link #getTimeZone()} with its UTC offset, so that each local time
-	 * repeated when daylight saving time ends is a distinct date.
+	 * {@code true}. The datum date, or the current time if the datum has none,
+	 * is added last, as a local time in {@link #getTimeZone()} with its UTC
+	 * offset, so that each local time repeated when daylight saving time ends
+	 * is a distinct date.
 	 * </p>
 	 *
 	 * @param datum
@@ -378,7 +382,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @return the options, as a mutable map of command options to values, or
 	 *         {@code null} if no latitude and longitude are available
 	 */
-	protected Map<String, String> calculationOptions(Datum datum) {
+	protected @Nullable Map<String, String> calculationOptions(Datum datum) {
 		final String sourceId = datum.getSourceId();
 
 		final Map<String, String> cmdArguments = new HashMap<>(24);
@@ -444,7 +448,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 			}
 			// then look for more specific datum stream metadata (specific to this source ID)
 			DatumMetadataService metaService = service(datumMetadataService);
-			if ( metaService != null ) {
+			if ( metaService != null && sourceId != null ) {
 				GeneralDatumMetadata meta = metaService.getSourceMetadata(sourceId);
 				populateArguments(cmdArguments, meta, metaPath);
 				populateArguments(cmdArguments, meta, altMetaPath);
@@ -480,14 +484,15 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 			return null;
 		}
 
-		cmdArguments.put(CommandOptions.Date.getOption(), datum.getTimestamp().atZone(timeZone)
-				.truncatedTo(ChronoUnit.SECONDS).toOffsetDateTime().toString());
+		final Instant ts = requireNonNullElseGet(datum.getTimestamp(), getClock()::instant);
+		cmdArguments.put(CommandOptions.Date.getOption(),
+				ts.atZone(timeZone).truncatedTo(ChronoUnit.SECONDS).toOffsetDateTime().toString());
 
 		return cmdArguments;
 	}
 
-	private void populateArguments(Map<String, String> cmdArguments, GeneralDatumMetadata meta,
-			String metaPath) {
+	private void populateArguments(Map<String, String> cmdArguments, @Nullable GeneralDatumMetadata meta,
+			@Nullable String metaPath) {
 		if ( meta == null || metaPath == null ) {
 			return;
 		}
@@ -520,7 +525,8 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param val
 	 *        the proposed option value; {@code null} is ignored
 	 */
-	protected void putCommandArgument(Map<String, String> cmdArguments, CommandOptions opt, Object val) {
+	protected void putCommandArgument(Map<String, String> cmdArguments, CommandOptions opt,
+			@Nullable Object val) {
 		if ( val == null ) {
 			return;
 		}
@@ -550,7 +556,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @return the normalized argument value, or {@code null} if the value is
 	 *         not valid for the given option
 	 */
-	private static String commandArgumentValue(CommandOptions opt, Object val) {
+	private static @Nullable String commandArgumentValue(CommandOptions opt, Object val) {
 		switch (opt) {
 			case Tracking:
 			case Backtrack:
@@ -645,8 +651,8 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 		}
 	}
 
-	private static String rangedDecimalArgumentValue(Object val, BigDecimal min, boolean minExclusive,
-			BigDecimal max) {
+	private static @Nullable String rangedDecimalArgumentValue(Object val, BigDecimal min,
+			boolean minExclusive, BigDecimal max) {
 		final BigDecimal n = decimalValue(val);
 		if ( n == null ) {
 			return null;
@@ -658,7 +664,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 		return n.toPlainString();
 	}
 
-	private static BigDecimal decimalValue(Object val) {
+	private static @Nullable BigDecimal decimalValue(Object val) {
 		try {
 			return (val instanceof BigDecimal d ? d : new BigDecimal(val.toString().trim()));
 		} catch ( NumberFormatException e ) {
@@ -684,7 +690,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *         if the command fails, as described in
 	 *         {@link #executeCommand(List)}
 	 */
-	protected Map<String, ?> calculate(Datum datum, Map<String, String> options) {
+	protected @Nullable Map<String, ?> calculate(Datum datum, Map<String, String> options) {
 		final String url = serverCalculationUrl();
 		if ( url == null ) {
 			return executeCommand(options);
@@ -703,7 +709,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *
 	 * @return the URL, or {@code null} if no server URL is configured
 	 */
-	private String serverCalculationUrl() {
+	private @Nullable String serverCalculationUrl() {
 		final String url = serverUrl;
 		if ( url == null ) {
 			return null;
@@ -843,7 +849,8 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 			Thread.currentThread().interrupt();
 			throw new InterruptedIOException("interrupted");
 		} catch ( ExecutionException e ) {
-			final Throwable t = e.getCause();
+			final Throwable cause = e.getCause();
+			final Throwable t = (cause != null ? cause : e);
 			if ( t instanceof ConnectException ) {
 				// the JDK gives no message, such as connection refused
 				ConnectException ce = new ConnectException("cannot connect");
@@ -988,8 +995,8 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param result
 	 *        the calculation result
 	 */
-	private void evaluateExpressions(Datum datum, DatumSamples samples, Map<String, Object> parameters,
-			Map<String, ?> result) {
+	private void evaluateExpressions(Datum datum, DatumSamples samples,
+			@Nullable Map<String, Object> parameters, Map<String, ?> result) {
 		ExpressionConfig[] exprConfs = getExpressionConfigs();
 		if ( exprConfs != null && exprConfs.length > 0 ) {
 			Map<String, Object> params = smartPlaceholders(parameters);
@@ -1058,8 +1065,12 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 				"transpositionModelName", DEFAULT_TRANSPOSITION_MODEL.getKey());
 		Map<String, String> modelSpecTitles = new LinkedHashMap<>(2);
 		for ( TranspositionModel e : TranspositionModel.values() ) {
-			modelSpecTitles.put(e.getKey(), messageSource.getMessage("transpositionModel." + e.getKey(),
-					null, e.name(), Locale.getDefault()));
+			String title = e.name();
+			if ( messageSource != null ) {
+				title = messageSource.getMessage("transpositionModel." + e.getKey(), null, e.name(),
+						Locale.getDefault());
+			}
+			modelSpecTitles.put(e.getKey(), title);
 		}
 		modelSpec.setValueTitles(modelSpecTitles);
 		results.add(modelSpec);
@@ -1096,8 +1107,8 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 					new SettingUtils.KeyedListCallback<ExpressionConfig>() {
 
 						@Override
-						public Collection<SettingSpecifier> mapListSettingKey(ExpressionConfig value,
-								int index, String key) {
+						public Collection<SettingSpecifier> mapListSettingKey(
+								@Nullable ExpressionConfig value, int index, String key) {
 							List<SettingSpecifier> exprSettings = ExpressionConfig.settings(
 									BasePvlibDatumFilterService.class, key + ".", exprServices);
 							SettingSpecifier configGroup = new BasicGroupSettingSpecifier(exprSettings);
@@ -1124,7 +1135,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *
 	 * @return the service UID
 	 */
-	public final String getCharacteristicsMetadataServiceUid() {
+	public final @Nullable String getCharacteristicsMetadataServiceUid() {
 		return characteristicsMetadataService.getPropertyValue(UID_PROPERTY);
 	}
 
@@ -1134,7 +1145,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param uid
 	 *        the service UID
 	 */
-	public final void setCharacteristicsMetadataServiceUid(String uid) {
+	public final void setCharacteristicsMetadataServiceUid(@Nullable String uid) {
 		characteristicsMetadataService.setPropertyFilter(UID_PROPERTY, uid);
 	}
 
@@ -1143,7 +1154,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *
 	 * @return the metadata path
 	 */
-	public final String getMetadataPath() {
+	public final @Nullable String getMetadataPath() {
 		return metadataPath;
 	}
 
@@ -1153,7 +1164,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param metadataPath
 	 *        the metadata path to set
 	 */
-	public final void setMetadataPath(String metadataPath) {
+	public final void setMetadataPath(@Nullable String metadataPath) {
 		this.metadataPath = metadataPath;
 	}
 
@@ -1162,7 +1173,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *
 	 * @return the metadata path
 	 */
-	public final String getAlternateMetadataPath() {
+	public final @Nullable String getAlternateMetadataPath() {
 		return alternateMetadataPath;
 	}
 
@@ -1172,7 +1183,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param alternateMetadataPath
 	 *        the metadata path to set
 	 */
-	public final void setAlternateMetadataPath(String alternateMetadataPath) {
+	public final void setAlternateMetadataPath(@Nullable String alternateMetadataPath) {
 		this.alternateMetadataPath = alternateMetadataPath;
 	}
 
@@ -1202,7 +1213,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *
 	 * @return the latitude
 	 */
-	public final BigDecimal getLat() {
+	public final @Nullable BigDecimal getLat() {
 		return lat;
 	}
 
@@ -1212,7 +1223,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param lat
 	 *        the latitude to set
 	 */
-	public final void setLat(BigDecimal lat) {
+	public final void setLat(@Nullable BigDecimal lat) {
 		this.lat = lat;
 	}
 
@@ -1221,7 +1232,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *
 	 * @return the longitude
 	 */
-	public final BigDecimal getLon() {
+	public final @Nullable BigDecimal getLon() {
 		return lon;
 	}
 
@@ -1231,7 +1242,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param lon
 	 *        the longitude to set
 	 */
-	public void setLon(BigDecimal lon) {
+	public void setLon(@Nullable BigDecimal lon) {
 		this.lon = lon;
 	}
 
@@ -1240,7 +1251,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *
 	 * @return the altitude
 	 */
-	public final BigDecimal getAltitude() {
+	public final @Nullable BigDecimal getAltitude() {
 		return altitude;
 	}
 
@@ -1250,7 +1261,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param altitude
 	 *        the altitude to set
 	 */
-	public final void setAltitude(BigDecimal altitude) {
+	public final void setAltitude(@Nullable BigDecimal altitude) {
 		this.altitude = altitude;
 	}
 
@@ -1270,7 +1281,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        the zone to set; if {@code null} then the system default will be
 	 *        used
 	 */
-	public final void setTimeZone(ZoneId timeZone) {
+	public final void setTimeZone(@Nullable ZoneId timeZone) {
 		this.timeZone = (timeZone != null ? timeZone : ZoneId.systemDefault());
 	}
 
@@ -1290,7 +1301,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        the zone to set; if {@code null} then the system default will be
 	 *        used
 	 */
-	public final void setTimeZoneId(String timeZoneId) {
+	public final void setTimeZoneId(@Nullable String timeZoneId) {
 		setTimeZone(timeZoneId == null || timeZoneId.isEmpty() ? ZoneId.systemDefault()
 				: ZoneId.of(timeZoneId));
 	}
@@ -1300,7 +1311,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *
 	 * @return the azimuth, between -180 and 180
 	 */
-	public final BigDecimal getAzimuth() {
+	public final @Nullable BigDecimal getAzimuth() {
 		return azimuth;
 	}
 
@@ -1310,7 +1321,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param azimuth
 	 *        the azimuth to set, between -180 and 180
 	 */
-	public final void setAzimuth(BigDecimal azimuth) {
+	public final void setAzimuth(@Nullable BigDecimal azimuth) {
 		this.azimuth = azimuth;
 	}
 
@@ -1319,7 +1330,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *
 	 * @return the tilt, between 0 and 90
 	 */
-	public final BigDecimal getTilt() {
+	public final @Nullable BigDecimal getTilt() {
 		return tilt;
 	}
 
@@ -1329,7 +1340,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param tilt
 	 *        the tilt to set, between 0 and 90
 	 */
-	public final void setTilt(BigDecimal tilt) {
+	public final void setTilt(@Nullable BigDecimal tilt) {
 		this.tilt = tilt;
 	}
 
@@ -1339,7 +1350,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *
 	 * @return the minimum value
 	 */
-	public final BigDecimal getMinCosZenith() {
+	public final @Nullable BigDecimal getMinCosZenith() {
 		return minCosZenith;
 	}
 
@@ -1350,7 +1361,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param minCosZenith
 	 *        the value to set
 	 */
-	public final void setMinCosZenith(BigDecimal minCosZenith) {
+	public final void setMinCosZenith(@Nullable BigDecimal minCosZenith) {
 		this.minCosZenith = minCosZenith;
 	}
 
@@ -1359,7 +1370,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *
 	 * @return the value
 	 */
-	public final BigDecimal getMaxZenith() {
+	public final @Nullable BigDecimal getMaxZenith() {
 		return maxZenith;
 	}
 
@@ -1369,7 +1380,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param maxZenith
 	 *        the value
 	 */
-	public final void setMaxZenith(BigDecimal maxZenith) {
+	public final void setMaxZenith(@Nullable BigDecimal maxZenith) {
 		this.maxZenith = maxZenith;
 	}
 
@@ -1378,7 +1389,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *
 	 * @return the URL, or {@code null} to run the command instead
 	 */
-	public final String getServerUrl() {
+	public final @Nullable String getServerUrl() {
 		return serverUrl;
 	}
 
@@ -1394,7 +1405,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        the URL to set, or {@code null} or empty to run the command
 	 *        instead; defaults to {@link #DEFAULT_SERVER_URL}
 	 */
-	public final void setServerUrl(String serverUrl) {
+	public final void setServerUrl(@Nullable String serverUrl) {
 		final String url = (serverUrl != null ? serverUrl.strip() : null);
 		this.serverUrl = (url != null && !url.isEmpty() ? url : null);
 	}
@@ -1415,7 +1426,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        the command to set; if {@code null} or empty then the default
 	 *        command will be used
 	 */
-	public final void setCommand(String command) {
+	public final void setCommand(@Nullable String command) {
 		this.command = (command != null && !command.isEmpty() ? command : defaultCommand);
 	}
 
@@ -1448,7 +1459,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *
 	 * @return the expression configurations
 	 */
-	public ExpressionConfig[] getExpressionConfigs() {
+	public ExpressionConfig @Nullable [] getExpressionConfigs() {
 		return expressionConfigs;
 	}
 
@@ -1458,7 +1469,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @param expressionConfigs
 	 *        the configs to use
 	 */
-	public void setExpressionConfigs(ExpressionConfig[] expressionConfigs) {
+	public void setExpressionConfigs(ExpressionConfig @Nullable [] expressionConfigs) {
 		this.expressionConfigs = expressionConfigs;
 	}
 
@@ -1505,7 +1516,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        the model to set; if {@code null} then
 	 *        {@link #DEFAULT_TRANSPOSITION_MODEL} will be set
 	 */
-	public final void setTranspositionModel(TranspositionModel transpositionModel) {
+	public final void setTranspositionModel(@Nullable TranspositionModel transpositionModel) {
 		this.transpositionModel = (transpositionModel != null ? transpositionModel
 				: DEFAULT_TRANSPOSITION_MODEL);
 	}
@@ -1526,7 +1537,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        the model to set; if {@code null} then
 	 *        {@link #DEFAULT_TRANSPOSITION_MODEL} will be set
 	 */
-	public final void setTranspositionModelName(String transpositionModel) {
+	public final void setTranspositionModelName(@Nullable String transpositionModel) {
 		TranspositionModel model = null;
 		try {
 			model = TranspositionModel.forKey(transpositionModel);
@@ -1563,7 +1574,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @return the tilt of the tracker axis in degrees from horizontal, or
 	 *         {@code null} for the command default
 	 */
-	public final BigDecimal getAxisTilt() {
+	public final @Nullable BigDecimal getAxisTilt() {
 		return axisTilt;
 	}
 
@@ -1574,7 +1585,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        the tilt of the tracker axis in degrees from horizontal to set, or
 	 *        {@code null} for the command default
 	 */
-	public final void setAxisTilt(BigDecimal axisTilt) {
+	public final void setAxisTilt(@Nullable BigDecimal axisTilt) {
 		this.axisTilt = axisTilt;
 	}
 
@@ -1584,7 +1595,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @return the angle of the tracker axis in degrees clockwise from north, or
 	 *         {@code null} for the command default
 	 */
-	public final BigDecimal getAxisAzimuth() {
+	public final @Nullable BigDecimal getAxisAzimuth() {
 		return axisAzimuth;
 	}
 
@@ -1595,7 +1606,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        the angle of the tracker axis in degrees clockwise from north to
 	 *        set, or {@code null} for the command default
 	 */
-	public final void setAxisAzimuth(BigDecimal axisAzimuth) {
+	public final void setAxisAzimuth(@Nullable BigDecimal axisAzimuth) {
 		this.axisAzimuth = axisAzimuth;
 	}
 
@@ -1605,7 +1616,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @return the maximum rotation angle in degrees from horizontal, or
 	 *         {@code null} for the command default
 	 */
-	public final BigDecimal getMaxAngle() {
+	public final @Nullable BigDecimal getMaxAngle() {
 		return maxAngle;
 	}
 
@@ -1616,7 +1627,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        the maximum rotation angle in degrees from horizontal to set, or
 	 *        {@code null} for the command default
 	 */
-	public final void setMaxAngle(BigDecimal maxAngle) {
+	public final void setMaxAngle(@Nullable BigDecimal maxAngle) {
 		this.maxAngle = maxAngle;
 	}
 
@@ -1647,7 +1658,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @return the ratio of PV row width to row spacing, used for backtracking
 	 *         and bifacial mode, or {@code null} for the command default
 	 */
-	public final BigDecimal getGcr() {
+	public final @Nullable BigDecimal getGcr() {
 		return gcr;
 	}
 
@@ -1658,7 +1669,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        the ratio of PV row width to row spacing, used for backtracking
 	 *        and bifacial mode, to set, or {@code null} for the command default
 	 */
-	public final void setGcr(BigDecimal gcr) {
+	public final void setGcr(@Nullable BigDecimal gcr) {
 		this.gcr = gcr;
 	}
 
@@ -1689,7 +1700,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @return the ratio of rear to front module efficiency, from {@code 0} to
 	 *         {@code 1}, or {@code null} for the command default
 	 */
-	public final BigDecimal getBifaciality() {
+	public final @Nullable BigDecimal getBifaciality() {
 		return bifaciality;
 	}
 
@@ -1700,7 +1711,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        the ratio of rear to front module efficiency, from {@code 0} to
 	 *        {@code 1}, to set, or {@code null} for the command default
 	 */
-	public final void setBifaciality(BigDecimal bifaciality) {
+	public final void setBifaciality(@Nullable BigDecimal bifaciality) {
 		this.bifaciality = bifaciality;
 	}
 
@@ -1710,7 +1721,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @return the fraction of irradiance reflected by the ground, from
 	 *         {@code 0} to {@code 1}, or {@code null} for the command default
 	 */
-	public final BigDecimal getAlbedo() {
+	public final @Nullable BigDecimal getAlbedo() {
 		return albedo;
 	}
 
@@ -1721,7 +1732,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        the fraction of irradiance reflected by the ground, from {@code 0}
 	 *        to {@code 1}, to set, or {@code null} for the command default
 	 */
-	public final void setAlbedo(BigDecimal albedo) {
+	public final void setAlbedo(@Nullable BigDecimal albedo) {
 		this.albedo = albedo;
 	}
 
@@ -1731,7 +1742,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @return the height of the PV row center above the ground, in the same
 	 *         units as the row pitch, or {@code null} for the command default
 	 */
-	public final BigDecimal getRowHeight() {
+	public final @Nullable BigDecimal getRowHeight() {
 		return rowHeight;
 	}
 
@@ -1743,7 +1754,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        units as the row pitch, to set, or {@code null} for the command
 	 *        default
 	 */
-	public final void setRowHeight(BigDecimal rowHeight) {
+	public final void setRowHeight(@Nullable BigDecimal rowHeight) {
 		this.rowHeight = rowHeight;
 	}
 
@@ -1753,7 +1764,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @return the distance between adjacent PV rows, in the same units as the
 	 *         row height, or {@code null} for the command default
 	 */
-	public final BigDecimal getRowPitch() {
+	public final @Nullable BigDecimal getRowPitch() {
 		return rowPitch;
 	}
 
@@ -1764,7 +1775,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        the distance between adjacent PV rows, in the same units as the
 	 *        row height, to set, or {@code null} for the command default
 	 */
-	public final void setRowPitch(BigDecimal rowPitch) {
+	public final void setRowPitch(@Nullable BigDecimal rowPitch) {
 		this.rowPitch = rowPitch;
 	}
 
@@ -1774,7 +1785,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 * @return the fractional rear-side irradiance loss from shading, from
 	 *         {@code -1} to {@code 0}, or {@code null} for the command default
 	 */
-	public final BigDecimal getShadeFactor() {
+	public final @Nullable BigDecimal getShadeFactor() {
 		return shadeFactor;
 	}
 
@@ -1786,7 +1797,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        {@code -1} to {@code 0}, to set, or {@code null} for the command
 	 *        default
 	 */
-	public final void setShadeFactor(BigDecimal shadeFactor) {
+	public final void setShadeFactor(@Nullable BigDecimal shadeFactor) {
 		this.shadeFactor = shadeFactor;
 	}
 
@@ -1797,7 +1808,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *         through the module, from {@code -1} to {@code 0}, or {@code null}
 	 *         for the command default
 	 */
-	public final BigDecimal getTransmissionFactor() {
+	public final @Nullable BigDecimal getTransmissionFactor() {
 		return transmissionFactor;
 	}
 
@@ -1809,7 +1820,7 @@ public abstract class BasePvlibDatumFilterService extends BaseDatumFilterSupport
 	 *        the module, from {@code -1} to {@code 0}, to set, or {@code null}
 	 *        for the command default
 	 */
-	public final void setTransmissionFactor(BigDecimal transmissionFactor) {
+	public final void setTransmissionFactor(@Nullable BigDecimal transmissionFactor) {
 		this.transmissionFactor = transmissionFactor;
 	}
 

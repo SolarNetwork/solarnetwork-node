@@ -92,7 +92,8 @@ public class InverterEfficiencyCurveTests {
 	@Test
 	public void parse_emptyItems() {
 		// WHEN
-		final InverterEfficiencyCurve curve = InverterEfficiencyCurve.parse("10=96.2,,50=98.1,100=97.8,");
+		final InverterEfficiencyCurve curve = InverterEfficiencyCurve
+				.parse("10=96.2,,50=98.1,100=97.8,");
 
 		// THEN
 		// @formatter:off
@@ -108,8 +109,7 @@ public class InverterEfficiencyCurveTests {
 		// GIVEN
 		final Map<String, String> cases = new LinkedHashMap<>();
 		cases.put("10=96.2,50=98.1", "needs at least 3 load=efficiency points, not 2");
-		cases.put("10=96.2, 20 97.6, 50=98.1, 100=97.8",
-				"item [20 97.6] is not a load=efficiency pair");
+		cases.put("10=96.2, 20 97.6, 50=98.1, 100=97.8", "item [20 97.6] is not a load=efficiency pair");
 		cases.put("10=96.2,20=high,50=98.1", "efficiency [high] is not a number");
 		cases.put("10=96.2,x=97.6,50=98.1", "load [x] is not a number");
 		cases.put("0=90,50=98.1,100=97.8", "point [0=90] load must be above 0 and at most 100");

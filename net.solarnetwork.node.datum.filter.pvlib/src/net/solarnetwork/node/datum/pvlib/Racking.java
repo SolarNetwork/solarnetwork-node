@@ -22,6 +22,8 @@
 
 package net.solarnetwork.node.datum.pvlib;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Enumeration of supported PV module racking types, which choose the parameters
  * of the SAPM cell temperature model.
@@ -70,7 +72,7 @@ public enum Racking {
 	 * @throws IllegalArgumentException
 	 *         if {@code key} is not a valid value
 	 */
-	public static Racking forKey(String key) {
+	public static Racking forKey(@Nullable String key) {
 		for ( Racking e : Racking.values() ) {
 			if ( e.name().equals(key) || e.key.equalsIgnoreCase(key) ) {
 				return e;

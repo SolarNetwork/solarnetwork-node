@@ -22,6 +22,8 @@
 
 package net.solarnetwork.node.datum.pvlib;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Enumeration of command options with associated metadata keys.
  *
@@ -311,9 +313,9 @@ public enum CommandOptions {
 	;
 
 	private final String option;
-	private final String metadataKey;
+	private final @Nullable String metadataKey;
 
-	private CommandOptions(String option, String metadataKey) {
+	private CommandOptions(String option, @Nullable String metadataKey) {
 		this.option = option;
 		this.metadataKey = metadataKey;
 	}
@@ -332,7 +334,7 @@ public enum CommandOptions {
 	 *
 	 * @return the metadata key, or {@code null} if not supported
 	 */
-	public final String getMetadataKey() {
+	public final @Nullable String getMetadataKey() {
 		return metadataKey;
 	}
 

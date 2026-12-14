@@ -133,11 +133,12 @@ public class PvlibPoaDatumFilterService extends BasePvlibDatumFilterService {
 
 	@Override
 	protected void putReadingOptions(Map<String, String> options, DatumSamplesOperations samples) {
-		Object ghiVal = samples.findSampleValue(ghiPropertyName);
-		if ( ghiVal instanceof BigDecimal ) {
-			ghiVal = ((BigDecimal) ghiVal).toPlainString();
+		final Object ghiVal = samples.findSampleValue(ghiPropertyName);
+		if ( ghiVal instanceof BigDecimal d ) {
+			options.put(CommandOptions.Ghi.getOption(), d.toPlainString());
+		} else if ( ghiVal != null ) {
+			options.put(CommandOptions.Ghi.getOption(), ghiVal.toString());
 		}
-		options.put(CommandOptions.Ghi.getOption(), ghiVal.toString());
 	}
 
 	@Override

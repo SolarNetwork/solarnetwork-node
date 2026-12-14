@@ -237,6 +237,43 @@ public class PvlibPoaDatumFilterServiceTests {
 	}
 
 	@Test
+	public void date_noTimestamp_clockTime() {
+		// GIVEN
+		final SimpleDatum datum = SimpleDatum.nodeDatum(SOURCE_ID, null, createTestDatum().getSamples());
+
+		// WHEN
+		service.filter(datum, datum.getSamples(), emptyMap());
+
+		// THEN
+		// @formatter:off
+		and.then(executedCommandArguments())
+			.as("Datum without a timestamp calculated at the clock time")
+			.containsEntry("--date", "2026-01-15T14:00+13:00")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumMetadata_noSourceId_notRead() {
+		// GIVEN
+		service.setMetadataPath(META_PATH);
+		final SimpleDatum datum = SimpleDatum.nodeDatum(null, DATE, createTestDatum().getSamples());
+
+		// WHEN
+		service.filter(datum, datum.getSamples(), emptyMap());
+
+		// THEN
+		// @formatter:off
+		and.then(executedCommandArguments())
+			.as("Datum without a source ID calculated from the settings")
+			.containsEntry("--latitude", "-36.8485")
+			.containsEntry("--irradiance", "800")
+			;
+		// @formatter:on
+		// teardown verifies the datum metadata service was not asked for metadata
+	}
+
+	@Test
 	public void bifacialOff_albedoProvided() {
 		// GIVEN
 		service.setAlbedo(new BigDecimal("0.3"));
@@ -684,6 +721,25 @@ public class PvlibPoaDatumFilterServiceTests {
 			.singleElement()
 			.extracting(s -> ((MultiValueSettingSpecifier) s).getValueTitles())
 			.isEqualTo(Map.of("haydavies", "Hay & Davies", "perez-driesse", "Perez-Driesse"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void settings_noMessageSource() {
+		// WHEN
+		final List<SettingSpecifier> settings = service.getSettingSpecifiers();
+
+		// THEN
+		// @formatter:off
+		and.then(settings)
+			.as("Transposition model menu has each model, titled with its name")
+			.filteredOn(MultiValueSettingSpecifier.class::isInstance)
+			.map(MultiValueSettingSpecifier.class::cast)
+			.filteredOn(s -> "transpositionModelName".equals(s.getKey()))
+			.singleElement()
+			.extracting(MultiValueSettingSpecifier::getValueTitles)
+			.isEqualTo(Map.of("haydavies", "HayDavies", "perez-driesse", "PerezDriesse"))
 			;
 		// @formatter:on
 	}

@@ -32,6 +32,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import org.jspecify.annotations.Nullable;
 import net.solarnetwork.util.StringUtils;
 
 /**
@@ -105,8 +106,7 @@ public record InverterEfficiencyCurve(List<Point> points) {
 					|| efficiencyPercent.compareTo(ONE_HUNDRED) >= 0 ) {
 				throw new IllegalArgumentException(String.format(
 						"Inverter efficiency curve point [%s=%s] efficiency must be at least %s and below 100.",
-						loadPercent.toPlainString(), efficiencyPercent.toPlainString(),
-						MIN_EFFICIENCY));
+						loadPercent.toPlainString(), efficiencyPercent.toPlainString(), MIN_EFFICIENCY));
 			}
 		}
 
@@ -147,9 +147,9 @@ public record InverterEfficiencyCurve(List<Point> points) {
 		for ( int i = 1; i < sorted.size(); i++ ) {
 			final BigDecimal load = sorted.get(i).loadPercent();
 			if ( load.compareTo(sorted.get(i - 1).loadPercent()) == 0 ) {
-				throw new IllegalArgumentException(String.format(
-						"Inverter efficiency curve load [%s] is given more than once.",
-						load.toPlainString()));
+				throw new IllegalArgumentException(
+						String.format("Inverter efficiency curve load [%s] is given more than once.",
+								load.toPlainString()));
 			}
 		}
 		points = List.copyOf(sorted);
@@ -185,8 +185,7 @@ public record InverterEfficiencyCurve(List<Point> points) {
 				}
 				if ( item.indexOf('=') < 0 ) {
 					throw new IllegalArgumentException(String.format(
-							"Inverter efficiency curve item [%s] is not a load=efficiency pair.",
-							item));
+							"Inverter efficiency curve item [%s] is not a load=efficiency pair.", item));
 				}
 				count++;
 			}
@@ -202,8 +201,8 @@ public record InverterEfficiencyCurve(List<Point> points) {
 	 * Get a curve from a value.
 	 *
 	 * @param value
-	 *        the value: a curve, a map of loads to efficiencies, such as a
-	 *        JSON object in metadata, or the text form of a curve, as
+	 *        the value: a curve, a map of loads to efficiencies, such as a JSON
+	 *        object in metadata, or the text form of a curve, as
 	 *        {@link #parse(String)} takes it
 	 * @return the curve
 	 * @throws IllegalArgumentException
@@ -223,11 +222,11 @@ public record InverterEfficiencyCurve(List<Point> points) {
 		return parse(requireNonNullArgument(value, "value").toString());
 	}
 
-	private static Point point(Object load, Object efficiency) {
+	private static Point point(@Nullable Object load, @Nullable Object efficiency) {
 		return new Point(decimalValue("load", load), decimalValue("efficiency", efficiency));
 	}
 
-	private static BigDecimal decimalValue(String name, Object value) {
+	private static BigDecimal decimalValue(String name, @Nullable Object value) {
 		if ( value instanceof BigDecimal d ) {
 			return d;
 		}
